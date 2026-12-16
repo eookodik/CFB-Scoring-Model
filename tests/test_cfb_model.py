@@ -276,6 +276,184 @@ class ModelTests(unittest.TestCase):
         self.assertIn("empty list", notices[1])
         self.assertNotIn("secret", str(notices))
 
+    def test_manual_slate_supplements_live_and_backfills_completed_games(self):
+        games = [
+            {"id": 1, "startDate": "2026-12-17T17:00:00Z", "homeTeam": "A", "awayTeam": "B"},
+            {"id": 2, "startDate": "2026-12-13T17:00:00Z", "homeTeam": "C", "awayTeam": "D"},
+            {"id": 3, "startDate": "2026-12-14T17:00:00Z", "homeTeam": "E", "awayTeam": "F"},
+            {"id": 4, "startDate": "2026-12-18T17:00:00Z", "homeTeam": "G", "awayTeam": "H"},
+        ]
+        for game in games:
+            game.update(season=2026, completed=game["id"] in (2, 3),
+                        homePoints=40, awayPoints=30)
+        live = {"id": "live", "home_team": "A", "away_team": "B",
+                "commence_time": games[0]["startDate"], "bookmakers": [{"key": "x", "markets": [
+                    {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
+                                                    {"name": "Under", "point": 50}]}]}]}
+        sp = [{"team": team, "offense": {"rating": 20}, "defense": {"rating": 20}}
+              for team in "ABCDEFGH"]
+
+        def cfbd(path, api_key, **params):
+            return ([dict(game) for game in games] if path == "/games" and params["seasonType"] == "regular"
+                    else sp if path == "/ratings/sp"
+                    else [{"id": 2, "windSpeed": 20}] if path == "/games/weather"
+                    and params["seasonType"] == "regular" else [])
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 16, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "manual.csv").write_text(
+                "commence_time_et,away_team,home_team,open_total,close_total,spread\n"
+                "2026-12-17 12:00,B,A,90,90,0\n"
+                "2026-12-13 12:00,D,C,60,58,-22\n"
+                "2026-12-14 12:00,F,E,50,50,0\n"
+                "2026-12-18 12:00,H,G,55,,\n")
+            (path / "roster.csv").write_text(
+                "year,team,position,status,point_adj\n2026,C,QB,OUT,-6\n")
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", MANUAL_SLATE=path / "manual.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "cfbd", "ODDS_API_KEY": "odds"}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=cfbd), \
+                 patch.object(model, "odds", side_effect=lambda path, *a, **k: [live] if path == "/odds" else {}):
+                model.main()
+                rows = model.read_log()
+                self.assertEqual(set(rows), {"1", "2", "3", "4"})
+                self.assertEqual(rows["1"]["bookmaker"], "x")
+                self.assertEqual(rows["1"]["open_total"], "50.0")
+                row = rows["2"]
+                self.assertEqual((row["open_total"], row["current_total"], row["close_total"]),
+                                 ("60.0", "58.0", "58.0"))
+                self.assertEqual((row["raw_total"], row["projection"], row["edge"]), ("70.0", "62.5", "4.5"))
+                self.assertEqual(row["tier"], "PASS")
+                self.assertTrue({"MANUAL", "RETROSPECTIVE", "GAME_LOCK", "QB_OUT", "ANTI_STEAM",
+                                 "BLOWOUT", "HIGH_WIND"}
+                                .issubset(set(row["flags"].split("|"))))
+                self.assertEqual(rows["3"]["tier"], "TOP PRIORITY")
+                self.assertEqual(rows["3"]["result"], "W")
+                self.assertEqual(model.record(list(rows.values()), "result"), "0-0-0")
+                self.assertEqual(rows["4"]["current_total"], "55.0")
+                report = (path / "report.md").read_text()
+                self.assertIn("D at C", report)
+                self.assertIn("RETROSPECTIVE", report)
+                model.main()
+                self.assertEqual(model.read_log()["2"], row)
+
+    def test_manual_slate_fallback_without_odds_and_invalid_rows(self):
+        game = {"id": 2, "season": 2026, "startDate": "2026-12-17T17:00:00Z",
+                "homeTeam": "C", "awayTeam": "D", "completed": False}
+        sp = [{"team": team, "offense": {"rating": 20}, "defense": {"rating": 20}}
+              for team in ("C", "D")]
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 16, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "manual.csv").write_text(
+                "commence_time_et,away_team,home_team,open_total,close_total,spread\n"
+                "2026-12-17 12:00,D,C,50,51,-3\n"
+                "2026-11-01 01:30,X,Y,50,50,0\n"
+                "2026-12-17 12:00,Z,Y,50,50,0\n")
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", MANUAL_SLATE=path / "manual.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "cfbd"}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
+                              [dict(game)] if path == "/games" and k["seasonType"] == "regular"
+                              else sp if path == "/ratings/sp" else []), \
+                 patch.object(model, "odds") as odds:
+                model.main()
+                odds.assert_not_called()
+                row = model.read_log()["2"]
+                self.assertEqual((row["bookmaker"], row["open_total"], row["current_total"]),
+                                 ("manual", "50.0", "51.0"))
+                self.assertNotIn("RETROSPECTIVE", row["flags"])
+                report = (path / "report.md").read_text()
+                self.assertIn("line 3 has invalid", report)
+                self.assertIn("line 4 has no unique CFBD match", report)
+
+    def test_manual_slate_used_when_odds_request_fails(self):
+        game = {"id": 2, "season": 2026, "startDate": "2026-12-17T17:00:00Z",
+                "homeTeam": "C", "awayTeam": "D", "completed": False}
+        sp = [{"team": team, "offense": {"rating": 20}, "defense": {"rating": 20}}
+              for team in ("C", "D")]
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 16, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "manual.csv").write_text(
+                "commence_time_et,away_team,home_team,open_total,close_total,spread\n"
+                "2026-12-17T12:00:00-05:00,D,C,50,51,-3\n")
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", MANUAL_SLATE=path / "manual.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "cfbd", "ODDS_API_KEY": "odds"}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
+                              [dict(game)] if path == "/games" and k["seasonType"] == "regular"
+                              else sp if path == "/ratings/sp" else []), \
+                 patch.object(model, "odds", side_effect=requests.ConnectionError):
+                model.main()
+                self.assertEqual(model.read_log()["2"]["bookmaker"], "manual")
+                self.assertIn("Odds unavailable (ConnectionError)", (path / "report.md").read_text())
+
+    def test_manual_slate_duplicates_are_rejected(self):
+        game = {"id": 2, "season": 2026, "startDate": "2026-12-17T17:00:00Z",
+                "homeTeam": "C", "awayTeam": "D", "completed": False}
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 16, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "manual.csv").write_text(
+                "commence_time_et,away_team,home_team,open_total,close_total,spread\n"
+                "2026-12-17 12:00,D,C,50,51,-3\n"
+                "2026-12-17 12:00,D,C,55,56,-3\n")
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", MANUAL_SLATE=path / "manual.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "cfbd"}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
+                              [dict(game)] if path == "/games" and k["seasonType"] == "regular" else []):
+                model.main()
+                self.assertEqual(model.read_log(), {})
+                self.assertIn("duplicate entries for CFBD game 2", (path / "report.md").read_text())
+
+    def test_manual_slate_without_stats_shows_no_model(self):
+        game = {"id": 2, "season": 2026, "startDate": "2026-12-10T17:00:00Z",
+                "homeTeam": "C", "awayTeam": "D", "completed": True}
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 16, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "manual.csv").write_text(
+                "commence_time_et,away_team,home_team,open_total,close_total,spread\n"
+                "2026-12-10 12:00,D,C,50,51,-3\n")
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", MANUAL_SLATE=path / "manual.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "cfbd"}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
+                              [dict(game)] if path == "/games" and k["seasonType"] == "regular" else []):
+                model.main()
+                self.assertEqual(model.read_log(), {})
+                report = (path / "report.md").read_text()
+                self.assertIn("D at C", report)
+                self.assertIn("NO MODEL", report)
+                self.assertIn("no usable model; not logged", report)
+
 
 if __name__ == "__main__":
     unittest.main()

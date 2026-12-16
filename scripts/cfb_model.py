@@ -16,6 +16,7 @@ import pytz
 ROOT = Path(__file__).resolve().parents[1]
 LOG = ROOT / "data" / "daily_market_log.csv"
 ROSTER = ROOT / "data" / "roster_adjustments.csv"
+MANUAL_SLATE = ROOT / "data" / "manual_slate.csv"
 REPORT = ROOT / "results" / "README.md"
 ET = pytz.timezone("America/New_York")
 COLUMNS = [
@@ -94,6 +95,41 @@ def read_roster(year):
     with ROSTER.open(newline="", encoding="utf-8-sig") as file:
         return [row for row in csv.DictReader(file)
                 if row.get("year") == str(year) and row.get("status", "").upper() in ACTIVE]
+
+
+def read_manual_slate(notices):
+    if not MANUAL_SLATE.exists():
+        return []
+    events = []
+    with MANUAL_SLATE.open(newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+        required = {"commence_time_et", "away_team", "home_team", "open_total", "close_total", "spread"}
+        if not required.issubset(reader.fieldnames or []):
+            notices.append("Manual slate has missing columns; no manual games processed.")
+            return []
+        for line, row in enumerate(reader, 2):
+            try:
+                start = datetime.fromisoformat(row["commence_time_et"].strip().replace("Z", "+00:00"))
+                if start.tzinfo is None:
+                    start = ET.localize(start, is_dst=None)
+                home, away = row["home_team"].strip(), row["away_team"].strip()
+                opening = number(row["open_total"])
+                closing = number(row["close_total"]) if row["close_total"].strip() else opening
+                spread = number(row["spread"]) if row["spread"].strip() else None
+                if not home or not away or opening is None or closing is None or (
+                        row["spread"].strip() and spread is None):
+                    raise ValueError("invalid fields")
+            except (ValueError, AttributeError, pytz.InvalidTimeError):
+                notices.append(f"Manual slate line {line} has invalid fields or kickoff time; skipped.")
+                continue
+            markets = [{"key": "totals", "outcomes": [{"name": "Over", "point": closing},
+                                                       {"name": "Under", "point": closing}]}]
+            if spread is not None:
+                markets.append({"key": "spreads", "outcomes": [{"name": home, "point": spread}]})
+            events.append({"home_team": home, "away_team": away, "commence_time": start.isoformat(),
+                           "manual_open_total": opening, "bookmakers": [{"key": "manual", "markets": markets}],
+                           "manual_line": line})
+    return events
 
 
 def roster_effect(teams, entries, portal):
@@ -271,13 +307,17 @@ def update_game(game, row, event, models, roster, portal, now, alternate=None):
         row["flags"] = "|".join(sorted(set(filter(None, row["flags"].split("|"))) | {"GAME_LOCK"}))
         if not row.get("close_total"):
             row["close_total"] = row.get("current_total", "")
-    elif now < kickoff and event:
+    elif event and (now < kickoff or (not row and "manual_open_total" in event)):
         total, spread, book = market(event, row.get("bookmaker", "") if row else "")
         home, away = key(game["home_team"]), key(game["away_team"])
         if total is not None and home in models and away in models:
             opening = number(row.get("open_total")) if row else None
-            opening = total if opening is None else opening
+            opening = event.get("manual_open_total", total) if opening is None else opening
             adjustment, flags = roster_effect([game["home_team"], game["away_team"]], roster, portal)
+            if "manual_open_total" in event:
+                flags.add("MANUAL")
+                if now >= kickoff:
+                    flags.add("RETROSPECTIVE")
             if opening - total >= 1.5:
                 flags.add("ANTI_STEAM")
             if spread is not None and abs(spread) >= 21:
@@ -314,20 +354,21 @@ def update_game(game, row, event, models, roster, portal, now, alternate=None):
 
 def record(rows, result_field):
     results = [row.get(result_field) for row in rows
-               if row.get("tier") in {"TOP PRIORITY", "STRONG LEAN", "LEAN"}]
+               if row.get("tier") in {"TOP PRIORITY", "STRONG LEAN", "LEAN"}
+               and "RETROSPECTIVE" not in row.get("flags", "").split("|")]
     return f"{results.count('W')}-{results.count('L')}-{results.count('P')}"
 
 
 def report(rows, now, notices):
     lines = ["# College football totals", "", f"Updated: {now.astimezone(ET):%Y-%m-%d %I:%M %p %Z}", "",
-             "Paper record (W-L-P; all non-PASS picks): "
+             "Paper record (W-L-P; non-PASS picks excluding retrospective entries): "
              f"main **{record(rows, 'result')}**; hypothetical buy-down **{record(rows, 'buydown_result')}**.", "",
-             "Open = first observed pregame line; close = last observed pregame line, not necessarily the actual market open/close.", ""]
+             "Open / current are observed or manually supplied lines; they may not be the actual market open/close.", ""]
     lines.extend(f"- {notice}" for notice in notices)
     if notices:
         lines.append("")
-    slate = [row for row in rows if now - timedelta(days=1) < timestamp(row["kickoff"])
-             <= now + timedelta(days=10)]
+    slate = [row for row in rows if "MANUAL" in row.get("flags", "").split("|") or
+             now - timedelta(days=1) < timestamp(row["kickoff"]) <= now + timedelta(days=10)]
     slate.sort(key=lambda row: timestamp(row["kickoff"]))
     if not slate:
         lines.append("No games currently available for the slate.")
@@ -372,6 +413,7 @@ def main():
     year = season_year(now)
     rows = read_log()
     notices = []
+    manual_events = read_manual_slate(notices)
     cfbd_key = os.getenv("CFBD_API_KEY")
     odds_key = (os.getenv("ODDS_API_KEY") or "").strip() or (os.getenv("THE_ODDS_API_KEY") or "").strip()
     if not cfbd_key:
@@ -382,8 +424,9 @@ def main():
         return
     games = []
     upcoming_seasons = {year, season_year(now + timedelta(days=10))}
-    for season in sorted(upcoming_seasons | {int(row["year"]) for row in rows.values()
-                                              if not row.get("result") and row.get("year")}):
+    manual_seasons = {season_year(timestamp(event["commence_time"])) for event in manual_events}
+    for season in sorted(upcoming_seasons | manual_seasons | {int(row["year"]) for row in rows.values()
+                                                               if not row.get("result") and row.get("year")}):
         for kind in ("regular", "postseason"):
             try:
                 fetched = cfbd("/games", cfbd_key, year=season, seasonType=kind, classification="fbs")
@@ -405,7 +448,7 @@ def main():
                 and not game.get("completed")
                 and now < timestamp(game["start_date"]) <= now + timedelta(days=10)]
     events, models_by_season, portal_by_season = [], {}, {}
-    if upcoming and odds_key:
+    if (upcoming or manual_events) and odds_key:
         try:
             events = odds("/odds", odds_key, regions="us", markets="totals,spreads", oddsFormat="american")
             if events == []:
@@ -414,39 +457,64 @@ def main():
             reason = failure_reason(exc)
             logging.warning("Odds unavailable: %s", reason)
             notices.append(f"Odds unavailable ({reason}); existing lines preserved.")
-        if events:
-            for season in sorted({game["season"] for game in upcoming}):
-                current = [game for game in games if game.get("season") == season]
-                advanced = []
-                for kind in ("regular", "postseason"):
-                    advanced.extend(optional_cfbd("/stats/game/advanced", cfbd_key, notices,
-                                                  year=season, seasonType=kind))
-                sp = optional_cfbd("/ratings/sp", cfbd_key, notices, year=season - 1)
-                returning = optional_cfbd("/player/returning", cfbd_key, notices, year=season)
-                portal_by_season[season] = optional_cfbd("/player/portal", cfbd_key, notices, year=season)
-                models_by_season[season] = team_models(current, advanced, sp, returning)
-                for kind in ("regular", "postseason"):
-                    weather = optional_cfbd("/games/weather", cfbd_key, notices, year=season, seasonType=kind)
-                    by_id = {str(item["id"]): item for item in weather}
-                    for game in current:
-                        item = by_id.get(str(game["id"]), {})
-                        if not item.get("gameIndoors"):
-                            game["wind_speed"] = item.get("windSpeed")
     elif not odds_key:
         notices.append("ODDS_API_KEY or THE_ODDS_API_KEY missing; existing lines preserved.")
-    rosters = {season: read_roster(season) for season in upcoming_seasons}
+    manual_matches = {}
+    for event in manual_events:
+        matches = [game for game in games if game.get("start_date") and match_event(game, [event])]
+        if len(matches) != 1:
+            notices.append(f"Manual slate line {event['manual_line']} has no unique CFBD match; skipped.")
+            continue
+        game_id = str(matches[0]["id"])
+        manual_matches.setdefault(game_id, []).append(event)
+    for game_id, matched in list(manual_matches.items()):
+        if len(matched) != 1:
+            notices.append(f"Manual slate has duplicate entries for CFBD game {game_id}; skipped.")
+            del manual_matches[game_id]
+        else:
+            manual_matches[game_id] = matched[0]
+    model_games = [game for game in games if
+                   (game in upcoming and match_event(game, events)) or
+                   (str(game["id"]) in manual_matches and
+                    not any(match_event(game, [event]) for event in events))]
+    if model_games:
+        for season in sorted({game["season"] for game in model_games}):
+            current = [game for game in games if game.get("season") == season]
+            advanced = []
+            for kind in ("regular", "postseason"):
+                advanced.extend(optional_cfbd("/stats/game/advanced", cfbd_key, notices,
+                                              year=season, seasonType=kind))
+            sp = optional_cfbd("/ratings/sp", cfbd_key, notices, year=season - 1)
+            returning = optional_cfbd("/player/returning", cfbd_key, notices, year=season)
+            portal_by_season[season] = optional_cfbd("/player/portal", cfbd_key, notices, year=season)
+            models_by_season[season] = team_models(current, advanced, sp, returning)
+            for kind in ("regular", "postseason"):
+                weather = optional_cfbd("/games/weather", cfbd_key, notices, year=season, seasonType=kind)
+                by_id = {str(item["id"]): item for item in weather}
+                for game in current:
+                    item = by_id.get(str(game["id"]))
+                    if item and not item.get("gameIndoors"):
+                        game["wind_speed"] = item.get("windSpeed")
+    rosters = {season: read_roster(season) for season in upcoming_seasons | manual_seasons}
     unprojected = []
     for game in games:
         if not game.get("start_date"):
             continue
         game_id = str(game["id"])
         existing = rows.get(game_id)
-        event = match_event(game, events) if game in upcoming else None
+        live_event = match_event(game, events)
+        event = live_event if game in upcoming else None
+        if not any(match_event(game, [item]) for item in events) and game_id in manual_matches:
+            event = manual_matches[game_id]
         models = models_by_season.get(game.get("season"), {})
         portal = portal_by_season.get(game.get("season"), [])
         roster = rosters.get(game.get("season"), [])
+        if (event and "manual_open_total" in event and existing and now < timestamp(game["start_date"])
+                and existing.get("bookmaker") not in ("", "manual")):
+            notices.append(f"Manual slate line {event['manual_line']} cannot replace an existing "
+                           "different bookmaker; existing line preserved.")
         alternate = None
-        if event and market(event, existing.get("bookmaker", "") if existing else "")[0] is not None and key(game["home_team"]) in models and key(game["away_team"]) in models:
+        if event and "manual_open_total" not in event and market(event, existing.get("bookmaker", "") if existing else "")[0] is not None and key(game["home_team"]) in models and key(game["away_team"]) in models:
             try:
                 alternate = odds(f"/events/{event['id']}/odds", odds_key, regions="us",
                                  markets="alternate_totals", oddsFormat="american")
@@ -465,12 +533,16 @@ def main():
             rows[game_id] = updated
         elif event:
             total, _, _ = market(event)
+            manual = "manual_open_total" in event
+            if manual:
+                notices.append(f"Manual slate line {event['manual_line']} has no usable model; not logged.")
             unprojected.append({
                 "kickoff": game["start_date"], "home_team": game["home_team"], "away_team": game["away_team"],
-                "open_total": "—", "current_total": total if total is not None else "—",
+                "open_total": event["manual_open_total"] if manual else "—",
+                "current_total": total if total is not None else "—",
                 "projection": "—", "edge": "—", "buydown_total": "—", "buydown_edge": "—",
                 "alternate_available": "unknown", "tier": "NO MODEL" if total is not None else "NO LINE",
-                "flags": "",
+                "flags": "MANUAL" if manual else "",
             })
     # Lock recorded games even when CFBD omits them from a transient response.
     lock_rows(rows, now)

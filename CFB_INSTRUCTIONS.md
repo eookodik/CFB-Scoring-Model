@@ -30,7 +30,26 @@ kickoff time are also skipped. CFBD and
 bookmakers sometimes use different school names, and API
 access tiers, quotas, missing prices, or unavailable stats can reduce coverage.
 Empty API responses and HTTP status codes are noted in the report without
-exposing API keys. No new projection is created after kickoff.
+exposing API keys.
+
+An optional `data/manual_slate.csv` supplements missing Odds API events:
+
+```csv
+commence_time_et,away_team,home_team,open_total,close_total,spread
+2026-12-19 15:30,Away Team,Home Team,52.5,51,-3.5
+```
+
+Use an ISO date and time in Eastern time (or include an explicit UTC offset to
+disambiguate a DST transition). The spread is from the home team's perspective.
+Open total is required; leave close total blank to use the open as the current
+line, and leave spread blank if unknown. Rows must uniquely match a CFBD game
+by teams and kickoff; ambiguous, invalid, and unmatched rows are reported and
+skipped. A matching live Odds API event takes precedence. Manual games use the
+same model, roster adjustments and guardrails; without usable team models they
+appear as NO MODEL and are not logged. Manual games remain visible in the
+report outside the normal slate window. Existing locked records and pregame
+records from a different bookmaker are preserved, not replaced by manual lines.
+Commit the CSV to the repository if the scheduled workflow should read it.
 
 ## Model
 
@@ -97,9 +116,12 @@ or close. All observations for a game use the same bookmaker; if it vanishes,
 the last observation is preserved. At the earlier of the recorded and current
 scheduled kickoff, the projection, tier and lines are frozen. The final
 score and W/L/P are filled when CFBD marks a game completed; ties push.
-Results count every locked non-PASS selection against its frozen main and
-hypothetical buy-down lines. They do not model execution, price, or stake.
-No snapshots are reconstructed for games missed before kickoff. API outages
+Manual entries first processed after kickoff are marked `RETROSPECTIVE` and
+locked immediately. They use currently available CFBD statistics and roster
+data, which may include information from after kickoff. Their results are
+shown but excluded from the paper record. Otherwise, results count every locked
+non-PASS selection against its frozen main and hypothetical buy-down lines.
+They do not model execution, price, or stake. API outages
 or missing secrets preserve existing records; a stale line may be shown until
 the next successful refresh. Keep the CSV when deploying or paper history is
 lost.
