@@ -1,6 +1,21 @@
 year,team,player,position,status,point_adj,notes
-2099,Example State,Example Quarterback,QB,OUT,-6,Sample starting quarterback injury; replace before use
-2099,Example State,Example Receiver,WR1,OPT_OUT,-1.5,Sample NFL Draft opt-out
-2099,Example State,Example Runner,RB1,TRANSFER,-1.5,Sample transfer portal declaration
-2099,Example State,Example Coordinator,COACH,COACH_OUT,0,Sample play-caller departure
-2099,Example State,Example Defender,DEF,OUT,0,Sample defensive starter; two or more add 1.5 points
+2026,Tulsa,Baylor Hayes,QB,PORTAL,-6.0,Transfer portal - Salute to Veterans Bowl vs Kennesaw State
+2026,Oklahoma State,Drew Mestemaker,QB,OPT_OUT,-6.5,NFL Draft opt-out - Pop-Tarts Bowl vs Clemson
+2026,Missouri,Austin Simmons,QB,OPT_OUT,-6.0,NFL Draft opt-out - Texas Bowl vs Baylor
+2026,Minnesota,Drake Lindsey,QB,PORTAL,-6.0,Transfer portal - Cactus Bowl vs UCF
+2026,Louisville,Lincoln Kienholz,QB,INJURY,-6.0,Banged up / sitting out bowl vs Auburn
+2026,Illinois,Katin Houser,QB,OPT_OUT,-6.0,NFL Draft prep - Duke's Mayo Bowl vs North Carolina
+2026,Baylor,DJ Lagway,QB,PORTAL,-6.0,Transfer portal - Texas Bowl vs Missouri
+2026,Alabama,Ryan Coleman-Williams,WR,OPT_OUT,-1.5,NFL Draft opt-out - Gasparilla Bowl vs Cincinnati
+2026,South Carolina,Dylan Stewart,EDGE,OPT_OUT,1.5,NFL Draft opt-out - Birmingham Bowl vs East Carolina
+2026,South Carolina,Nyck Harbor,WR,INJURY,-1.5,Expected out - Birmingham Bowl vs East Carolina
+2026,South Carolina,Matt Fuller,RB,INJURY,-1.0,Ankle surgery - Birmingham Bowl vs East Carolina
+2026,Clemson,Will Heldt,DL,OPT_OUT,1.0,NFL Draft opt-out - Pop-Tarts Bowl vs Oklahoma State
+2026,Clemson,Ashton Hampton,CB,OPT_OUT,1.5,NFL Draft opt-out - Pop-Tarts Bowl vs Oklahoma State
+2026,Clemson,Brayden Jacobs,OL,INJURY,-1.0,Injured - Pop-Tarts Bowl vs Oklahoma State
+2026,Clemson,Jarvis Green,RB,INJURY,-1.0,Injured - Pop-Tarts Bowl vs Oklahoma State
+2026,New Mexico,Jason Eck,HC,COACH_OUT,-2.0,Hired by TCU - Frisco Bowl vs Liberty
+2026,Western Michigan,Lance Taylor,HC,COACH_OUT,-2.0,Hired by Maryland - Famous Idaho Potato Bowl vs Texas State
+2026,UTSA,Jeff Traylor,HC,COACH_OUT,-2.0,Hired by Baylor - Armed Forces Bowl vs Air Force
+2026,Florida Atlantic,Zach Kittley,HC,COACH_OUT,-2.0,Hired by UTSA - Boca Raton Bowl vs UConn
+2026,Cincinnati,Scott Satterfield,HC,COACH_OUT,-2.0,Fired - Gasparilla Bowl vs Alabama
