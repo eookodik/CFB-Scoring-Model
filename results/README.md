@@ -1,6 +1,6 @@
 # College football totals
 
-Updated: 2026-12-15 09:43 PM EST
+Updated: 2026-12-16 10:38 AM EST
 
 Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **0-0-0**; hypothetical buy-down **0-0-0**.
 
@@ -8,10 +8,10 @@ Open / current are observed or manually supplied lines; they may not be the actu
 
 - CFBD /games/weather unavailable (HTTP 401); affected signals may be incomplete.
 - CFBD /games/weather unavailable (HTTP 401); affected signals may be incomplete.
-- Alternate totals unavailable for San Diego State at UNLV (HTTP 429).
 
 | Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags |
 |---|---|---:|---:|---:|---:|---|---|---|
+| Tue Dec 15 09:00 PM EST | Buffalo at North Texas | 57.5 / 56.5 | 58.16 | 1.66 | 53.5 / 4.66 | unknown | LEAN | GAME_LOCK, MANUAL, PORTAL_REVIEW, RETROSPECTIVE |
 | Fri Dec 18 11:00 AM EST | UConn at Florida Atlantic | 67.5 / 67.5 | 66.48 | -1.02 | 64.5 / 1.98 | yes | PASS | COACH_OUT, PORTAL_REVIEW |
 | Fri Dec 18 02:30 PM EST | Cincinnati at Alabama | 54.5 / 54.5 | 55.59 | 1.09 | 51.5 / 4.09 | yes | PASS | COACH_OUT, PORTAL_REVIEW |
 | Fri Dec 18 08:00 PM EST | Indiana at BYU | 44.5 / 44.5 | 48.32 | 3.82 | 41.5 / 6.82 | yes | TOP PRIORITY | PORTAL_REVIEW |
@@ -20,11 +20,11 @@ Open / current are observed or manually supplied lines; they may not be the actu
 | Sat Dec 19 07:30 PM EST | Texas Tech at Miami | 62.5 / 62.5 | 62.7 | 0.2 | 59.5 / 3.2 | yes | PASS | PORTAL_REVIEW |
 | Mon Dec 21 02:30 PM EST | Western Michigan at Texas State | 55.5 / 55.5 | 57.05 | 1.55 | 52.5 / 4.55 | no | PASS | COACH_OUT, PORTAL_REVIEW |
 | Tue Dec 22 01:30 PM EST | Delaware at Miami (OH) | 55.5 / 55.5 | 57.29 | 1.79 | 52.5 / 4.79 | no | LEAN | PORTAL_REVIEW |
-| Tue Dec 22 05:00 PM EST | Toledo at Georgia Southern | 54.5 / 54.5 | 55.11 | 0.61 | 51.5 / 3.61 | no | PASS | PORTAL_REVIEW |
+| Tue Dec 22 05:00 PM EST | Toledo at Georgia Southern | 54.5 / 53.5 | 55.1 | 1.6 | 50.5 / 4.6 | no | LEAN | PORTAL_REVIEW |
 | Tue Dec 22 08:30 PM EST | Arizona State at Washington | 50.5 / 50.5 | 52.67 | 2.17 | 47.5 / 5.17 | no | LEAN | PORTAL_REVIEW |
 | Wed Dec 23 02:00 PM EST | Louisiana at Jacksonville State | 50.5 / 50.5 | 52.69 | 2.19 | 47.5 / 5.19 | no | LEAN | PORTAL_REVIEW |
 | Wed Dec 23 05:30 PM EST | UTSA at Air Force | 53.5 / 53.5 | 54.65 | 1.15 | 50.5 / 4.15 | no | PASS | COACH_OUT, PORTAL_REVIEW |
 | Wed Dec 23 07:30 PM EST | Stanford at Oregon State | 65.5 / 65.5 | 65.67 | 0.17 | 62.5 / 3.17 | no | PASS | PORTAL_REVIEW |
 | Wed Dec 23 09:00 PM EST | Liberty at New Mexico | 44.5 / 44.5 | 47.88 | 3.38 | 41.5 / 6.38 | no | PASS | COACH_OUT, PORTAL_REVIEW |
 | Thu Dec 24 02:30 PM EST | Wyoming at Tulane | 45.5 / 45.5 | 48.95 | 3.45 | 42.5 / 6.45 | no | STRONG LEAN | PORTAL_REVIEW |
-| Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 51.5 | 53.12 | 1.62 | 48.5 / 4.62 | unknown | LEAN | PORTAL_REVIEW |
+| Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 51.5 | 53.12 | 1.62 | 48.5 / 4.62 | no | LEAN | PORTAL_REVIEW |
