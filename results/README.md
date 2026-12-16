@@ -1,6 +1,6 @@
 # College football totals
 
-Updated: 2026-12-16 10:38 AM EST
+Updated: 2026-12-16 04:26 PM EST
 
 Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **0-0-0**; hypothetical buy-down **0-0-0**.
 
@@ -18,9 +18,9 @@ Open / current are observed or manually supplied lines; they may not be the actu
 | Sat Dec 19 12:00 PM EST | Iowa at Tennessee | 36.5 / 36.5 | 40.71 | 4.21 | 33.5 / 7.21 | yes | TOP PRIORITY | PORTAL_REVIEW |
 | Sat Dec 19 03:30 PM EST | Boise State at Texas | 51.5 / 51.5 | 53.82 | 2.32 | 48.5 / 5.32 | yes | LEAN | PORTAL_REVIEW |
 | Sat Dec 19 07:30 PM EST | Texas Tech at Miami | 62.5 / 62.5 | 62.7 | 0.2 | 59.5 / 3.2 | yes | PASS | PORTAL_REVIEW |
-| Mon Dec 21 02:30 PM EST | Western Michigan at Texas State | 55.5 / 55.5 | 57.05 | 1.55 | 52.5 / 4.55 | no | PASS | COACH_OUT, PORTAL_REVIEW |
+| Mon Dec 21 02:30 PM EST | Western Michigan at Texas State | 55.5 / 55.5 | 57.05 | 1.55 | 52.5 / 4.55 | yes | PASS | COACH_OUT, PORTAL_REVIEW |
 | Tue Dec 22 01:30 PM EST | Delaware at Miami (OH) | 55.5 / 55.5 | 57.29 | 1.79 | 52.5 / 4.79 | no | LEAN | PORTAL_REVIEW |
-| Tue Dec 22 05:00 PM EST | Toledo at Georgia Southern | 54.5 / 53.5 | 55.1 | 1.6 | 50.5 / 4.6 | no | LEAN | PORTAL_REVIEW |
+| Tue Dec 22 05:00 PM EST | Toledo at Georgia Southern | 54.5 / 52.5 | 55.1 | 2.6 | 49.5 / 5.6 | no | PASS | ANTI_STEAM, PORTAL_REVIEW |
 | Tue Dec 22 08:30 PM EST | Arizona State at Washington | 50.5 / 50.5 | 52.67 | 2.17 | 47.5 / 5.17 | no | LEAN | PORTAL_REVIEW |
 | Wed Dec 23 02:00 PM EST | Louisiana at Jacksonville State | 50.5 / 50.5 | 52.69 | 2.19 | 47.5 / 5.19 | no | LEAN | PORTAL_REVIEW |
 | Wed Dec 23 05:30 PM EST | UTSA at Air Force | 53.5 / 53.5 | 54.65 | 1.15 | 50.5 / 4.15 | no | PASS | COACH_OUT, PORTAL_REVIEW |
@@ -28,3 +28,6 @@ Open / current are observed or manually supplied lines; they may not be the actu
 | Wed Dec 23 09:00 PM EST | Liberty at New Mexico | 44.5 / 44.5 | 47.88 | 3.38 | 41.5 / 6.38 | no | PASS | COACH_OUT, PORTAL_REVIEW |
 | Thu Dec 24 02:30 PM EST | Wyoming at Tulane | 45.5 / 45.5 | 48.95 | 3.45 | 42.5 / 6.45 | no | STRONG LEAN | PORTAL_REVIEW |
 | Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 51.5 | 53.12 | 1.62 | 48.5 / 4.62 | no | LEAN | PORTAL_REVIEW |
+| Sat Dec 26 12:00 PM EST | Virginia at Northwestern | 42.5 / 42.5 | 47.08 | 4.58 | 39.5 / 7.58 | no | TOP PRIORITY | PORTAL_REVIEW |
+| Sat Dec 26 02:00 PM EST | James Madison at Pittsburgh | 51.5 / 51.5 | 52.89 | 1.39 | 48.5 / 4.39 | no | PASS | PORTAL_REVIEW |
+| Sat Dec 26 03:30 PM EST | Illinois at North Carolina | 47.5 / 47.5 | 49.58 | 2.08 | 44.5 / 5.08 | no | PASS | PORTAL_REVIEW, QB_OUT |
