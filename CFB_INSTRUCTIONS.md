@@ -23,7 +23,8 @@ The report contains observed upcoming games and those started in the last day,
 ranked by over edge. Games without a matched market and usable data for both
 teams are omitted. Matching uses normalized team names, including bookmaker
 mascot suffixes, and kickoff proximity; unmatched or ambiguous games are
-skipped. CFBD and bookmakers sometimes use different school names, and API
+skipped. Games with an unconfirmed kickoff time are also skipped. CFBD and
+bookmakers sometimes use different school names, and API
 access tiers, quotas, missing prices, or unavailable stats can reduce coverage.
 No new projection is created after kickoff.
 
@@ -45,10 +46,11 @@ index minus 28. The prior is `28 + 0.25*(previous season SP+ offense rating +
 defense rating) + 3*(returning percent PPA - 0.5)`; the last term is omitted
 if unavailable. Previous-season SP+ is a preseason proxy because the CFBD SP+
 endpoint does not expose a preseason snapshot. Current-season returning
-production supplies continuity. With fewer than four advanced game
-observations, use 50% prior and 50% current index; with no games use the prior.
+production supplies continuity. With fewer than four games played, use 50%
+prior and 50% current index; with no observations use the prior.
 If the prior is missing at this stage, no projection is made. At four or more,
-use 65% full-season adjusted mean and 35% last-four adjusted mean.
+use 65% full-season adjusted mean and 35% last-four adjusted mean; if fewer
+than four advanced observations are available, do not project that team.
 The model uses available per-game advanced team statistics (PPA, success,
 explosiveness, plays as a pace proxy), not an official opponent-adjusted CFBD
 rating. It sums the two team indices and the roster adjustment for raw total.

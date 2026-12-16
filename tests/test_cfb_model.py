@@ -17,7 +17,8 @@ class ModelTests(unittest.TestCase):
     def test_blending_uses_cfbd_fields_and_last_four(self):
         games, advanced = [], []
         for i in range(5):
-            games.append({"id": i, "completed": True, "start_date": f"2026-09-0{i+1}"})
+            games.append({"id": i, "completed": True, "start_date": f"2026-09-0{i+1}",
+                          "home_team": "A", "away_team": "B"})
             advanced.append({"gameId": i, "team": "A", "opponent": "B",
                              "offense": {"ppa": i / 10, "successRate": .4, "explosiveness": 1.2, "plays": 70},
                              "defense": {"ppa": 0, "successRate": .4, "explosiveness": 1.2}})
@@ -27,6 +28,7 @@ class ModelTests(unittest.TestCase):
         self.assertAlmostEqual(early, .5 * 38.3 + .5 * 28.6)
         late = model.team_models(games, advanced, sp, returning)["a"]
         self.assertAlmostEqual(late, .65 * 30.4 + .35 * 31)
+        self.assertNotIn("a", model.team_models(games, advanced[:3], sp, returning))
 
     def test_guardrails_and_roster(self):
         entries = [

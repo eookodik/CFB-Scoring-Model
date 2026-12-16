@@ -146,6 +146,11 @@ def game_metric(team):
 def team_models(games, advanced, sp, returning):
     """Use only completed game observations; adjust each metric for its opponent."""
     completed = {str(g["id"]): g for g in games if g.get("completed")}
+    played = defaultdict(int)
+    for game in completed.values():
+        for side in ("home_team", "away_team"):
+            if game.get(side):
+                played[key(game[side])] += 1
     observations = defaultdict(list)
     for team in advanced:
         game = completed.get(str(team.get("gameId")))
@@ -178,13 +183,13 @@ def team_models(games, advanced, sp, returning):
                     for _, metric, opponent in values]
         current = sum(adjusted) / len(adjusted) if adjusted else None
         prior = priors.get(team)
-        if len(adjusted) < 4:
+        if played[team] < 4:
             if prior is not None and current is not None:
                 models[team] = 0.5 * prior + 0.5 * current
             elif prior is not None:
                 models[team] = prior
             # A missing preseason prior must not silently become a full-strength model.
-        elif current is not None:
+        elif len(adjusted) >= 4:
             models[team] = 0.65 * current + 0.35 * sum(adjusted[-4:]) / 4
     return models
 
@@ -377,7 +382,8 @@ def main():
     if not games:
         notices.append("No CFBD games available.")
     current = [game for game in games if game.get("season") == year]
-    upcoming = [game for game in current if game.get("start_date") and not game.get("completed")
+    upcoming = [game for game in current if game.get("start_date") and not game.get("startTimeTBD")
+                and not game.get("completed")
                 and timestamp(game["start_date"]) > now]
     events, models, portal = [], {}, []
     if upcoming and odds_key:
