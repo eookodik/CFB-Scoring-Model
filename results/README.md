@@ -1,6 +1,6 @@
 # College football totals
 
-Updated: 2026-12-15 08:38 PM EST
+Updated: 2026-12-15 08:40 PM EST
 
 Paper record (W-L-P; all non-PASS picks): main **0-0-0**; hypothetical buy-down **0-0-0**.
 
