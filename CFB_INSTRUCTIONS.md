@@ -14,19 +14,23 @@ the default branch; the manual run writes to the selected branch. The Odds API
 charges quota for both main markets and per-event alternate markets.
 
 Locally: `pip install -r requirements.txt`, export both keys, and run
-`python scripts/cfb_model.py`. The season is the calendar year starting August
-1 in Eastern time; January through July belongs to the preceding season.
+`python scripts/cfb_model.py`. `THE_ODDS_API_KEY` is also accepted locally as a
+fallback when `ODDS_API_KEY` is unset or empty. The season is the calendar year
+starting August 1 in Eastern time; January through July belongs to the preceding season.
 Regular and postseason schedules are queried independently. Previous seasons
 with ungraded logged games are also checked for finals.
 
-The report contains observed upcoming games and those started in the last day,
-ranked by over edge. Games without a matched market and usable data for both
-teams are omitted. Matching uses normalized team names, including bookmaker
-mascot suffixes, and kickoff proximity; unmatched or ambiguous games are
-skipped. Games with an unconfirmed kickoff time are also skipped. CFBD and
+The report contains observed games kicking off in the next 10 days and those
+started in the last day, ordered by kickoff in Eastern time. Matched odds
+events without a usable line or model are shown as NO LINE or NO MODEL but are
+not added to the paper log until a projection is available. Matching uses
+normalized team names, including bookmaker mascot suffixes, and kickoff
+proximity; unmatched or ambiguous games are skipped. Games with an unconfirmed
+kickoff time are also skipped. CFBD and
 bookmakers sometimes use different school names, and API
 access tiers, quotas, missing prices, or unavailable stats can reduce coverage.
-No new projection is created after kickoff.
+Empty API responses and HTTP status codes are noted in the report without
+exposing API keys. No new projection is created after kickoff.
 
 ## Model
 

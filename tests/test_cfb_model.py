@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import requests
+
 from scripts import cfb_model as model
 
 
@@ -123,6 +125,156 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(row["home_team"], "A")
                 self.assertEqual(row["projection"], "56.5")
                 self.assertIn("TOP PRIORITY", (path / "report.md").read_text())
+
+    def test_upcoming_window_and_chronological_report(self):
+        starts = ["2026-12-24T05:00:00Z", "2026-12-16T05:00:00Z",
+                  "2026-12-25T05:00:00Z", "2026-12-25T05:00:01Z",
+                  "2026-12-15T05:00:00Z"]
+        games = [{"id": i, "season": 2026, "startDate": start,
+                  "homeTeam": f"Home {i}", "awayTeam": f"Away {i}", "completed": False}
+                 for i, start in enumerate(starts)]
+        events = [{"id": str(i), "home_team": game["homeTeam"], "away_team": game["awayTeam"],
+                   "commence_time": game["startDate"], "bookmakers": [{"key": "x", "markets": [
+                       {"key": "totals", "outcomes": [{"name": "Over", "point": 50 + i},
+                                                       {"name": "Under", "point": 50 + i}]}]}]}
+                  for i, game in enumerate(games)]
+        sp = [{"team": game[side], "offense": {"rating": 20}, "defense": {"rating": 20}}
+              for game in games for side in ("homeTeam", "awayTeam")]
+
+        def cfbd(path, api_key, **params):
+            return ([dict(game) for game in games] if path == "/games" and params["seasonType"] == "postseason"
+                    else sp if path == "/ratings/sp" else [])
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 15, 5, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "cfbd", "ODDS_API_KEY": " ",
+                                         "THE_ODDS_API_KEY": " fallback "}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=cfbd), \
+                 patch.object(model, "odds", side_effect=lambda path, *a, **k: events if path == "/odds" else {}) as odds:
+                model.main()
+                with (path / "log.csv").open() as f:
+                    self.assertEqual({row["game_id"] for row in csv.DictReader(f)}, {"0", "1", "2"})
+                report = (path / "report.md").read_text()
+                self.assertLess(report.index("Away 1 at Home 1"), report.index("Away 0 at Home 0"))
+                self.assertLess(report.index("Away 0 at Home 0"), report.index("Away 2 at Home 2"))
+                self.assertNotIn("Away 3 at Home 3", report)
+                self.assertEqual(odds.call_args_list[0].args[1], "fallback")
+
+    def test_api_status_reasons_preserve_lines_without_exposing_keys(self):
+        game = {"id": 1, "season": 2026, "startDate": "2026-12-17T05:00:00Z",
+                "homeTeam": "A", "awayTeam": "B", "completed": False}
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 15, 5, tzinfo=timezone.utc)
+
+        response = requests.Response()
+        response.status_code = 401
+        error = requests.HTTPError("secret-in-error", response=response)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "secret-cfbd", "ODDS_API_KEY": "secret-odds",
+                                         "THE_ODDS_API_KEY": "other-key"}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=lambda *a, **k: [dict(game)]), \
+                 patch.object(model, "odds", side_effect=[error, []]) as odds:
+                model.save_log({"1": {"game_id": "1", "year": "2026", "kickoff": game["startDate"],
+                                      "home_team": "A", "away_team": "B", "current_total": "50",
+                                      "flags": ""}})
+                model.main()
+                report = (path / "report.md").read_text()
+                self.assertIn("Odds unavailable (HTTP 401); existing lines preserved.", report)
+                self.assertNotIn("secret", report)
+                self.assertEqual(model.read_log()["1"]["current_total"], "50")
+                self.assertEqual(odds.call_args.args[1], "secret-odds")
+                model.main()
+                self.assertIn("Odds returned an empty list; existing lines preserved.",
+                              (path / "report.md").read_text())
+
+    def test_upcoming_window_crosses_season_boundary(self):
+        game = {"id": 8, "season": 2027, "startDate": "2027-08-02T20:00:00Z",
+                "homeTeam": "A", "awayTeam": "B", "completed": False}
+        event = {"id": "8", "home_team": "A", "away_team": "B",
+                 "commence_time": game["startDate"], "bookmakers": [{"key": "x", "markets": [
+                     {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
+                                                     {"name": "Under", "point": 50}]}]}]}
+        sp = [{"team": team, "offense": {"rating": 20}, "defense": {"rating": 20}}
+              for team in ("A", "B")]
+
+        def cfbd(path, api_key, **params):
+            return ([dict(game)] if path == "/games" and params["year"] == 2027
+                    and params["seasonType"] == "regular" else sp if path == "/ratings/sp" else [])
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2027, 7, 30, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "cfbd", "ODDS_API_KEY": "odds"}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=cfbd), \
+                 patch.object(model, "odds", side_effect=lambda path, *a, **k: [event] if path == "/odds" else {}):
+                model.main()
+                self.assertEqual(model.read_log()["8"]["year"], "2027")
+                self.assertIn("B at A", (path / "report.md").read_text())
+
+    def test_posted_games_without_models_or_lines_are_visible_but_not_logged(self):
+        games = [{"id": i, "season": 2026, "startDate": f"2026-12-{16 + i}T20:00:00Z",
+                  "homeTeam": f"Home {i}", "awayTeam": f"Away {i}", "completed": False}
+                 for i in range(2)]
+        events = [{"id": str(i), "home_team": game["homeTeam"], "away_team": game["awayTeam"],
+                   "commence_time": game["startDate"], "bookmakers": []}
+                  for i, game in enumerate(games)]
+        events[0]["bookmakers"] = [{"key": "x", "markets": [{"key": "totals", "outcomes": [
+            {"name": "Over", "point": 50}, {"name": "Under", "point": 50}]}]}]
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 15, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "cfbd", "ODDS_API_KEY": "odds"}, clear=True), \
+                 patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
+                              [dict(game) for game in games] if path == "/games" and k["seasonType"] == "postseason" else []), \
+                 patch.object(model, "odds", return_value=events):
+                model.main()
+                report = (path / "report.md").read_text()
+                self.assertIn("Away 0 at Home 0 | — / 50.0", report)
+                self.assertIn("NO MODEL", report)
+                self.assertIn("Away 1 at Home 1 | — / —", report)
+                self.assertIn("NO LINE", report)
+                self.assertEqual(model.read_log(), {})
+
+    def test_fetch_and_optional_cfbd_report_non_200_and_empty(self):
+        response = requests.Response()
+        response.status_code = 302
+        with patch.object(model.requests, "get", return_value=response):
+            with self.assertRaises(requests.HTTPError) as error:
+                model.fetch("https://example.com", {"apiKey": "secret"})
+        self.assertEqual(model.failure_reason(error.exception), "HTTP 302")
+        notices = []
+        with patch.object(model, "cfbd", side_effect=[error.exception, []]):
+            self.assertEqual(model.optional_cfbd("/test", "secret", notices), [])
+            self.assertEqual(model.optional_cfbd("/test", "secret", notices), [])
+        self.assertIn("HTTP 302", notices[0])
+        self.assertIn("empty list", notices[1])
+        self.assertNotIn("secret", str(notices))
 
 
 if __name__ == "__main__":

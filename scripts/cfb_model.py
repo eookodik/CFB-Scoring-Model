@@ -7,7 +7,7 @@ import math
 import os
 import re
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -52,8 +52,15 @@ def key(name):
 
 def fetch(url, params, headers=None):
     response = requests.get(url, params=params, headers=headers, timeout=30)
-    response.raise_for_status()
+    if response.status_code != 200:
+        raise requests.HTTPError(response=response)
     return response.json()
+
+
+def failure_reason(exc):
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"HTTP {exc.response.status_code}"
+    return type(exc).__name__
 
 
 def cfbd(path, api_key, **params):
@@ -319,9 +326,9 @@ def report(rows, now, notices):
     lines.extend(f"- {notice}" for notice in notices)
     if notices:
         lines.append("")
-    slate = [row for row in rows if timestamp(row["kickoff"]) >= now or
-             (now - timestamp(row["kickoff"])).total_seconds() < 86400]
-    slate.sort(key=lambda row: (-(number(row.get("edge"), -999)), row["kickoff"]))
+    slate = [row for row in rows if now - timedelta(days=1) < timestamp(row["kickoff"])
+             <= now + timedelta(days=10)]
+    slate.sort(key=lambda row: timestamp(row["kickoff"]))
     if not slate:
         lines.append("No games currently available for the slate.")
     else:
@@ -340,10 +347,14 @@ def report(rows, now, notices):
 
 def optional_cfbd(path, api_key, notices, **params):
     try:
-        return cfbd(path, api_key, **params)
+        result = cfbd(path, api_key, **params)
+        if result == []:
+            notices.append(f"CFBD {path} returned an empty list; affected signals may be incomplete.")
+        return result
     except (requests.RequestException, ValueError) as exc:
-        logging.warning("CFBD %s unavailable: %s", path, type(exc).__name__)
-        notices.append(f"CFBD {path} unavailable; affected signals may be incomplete.")
+        reason = failure_reason(exc)
+        logging.warning("CFBD %s unavailable: %s", path, reason)
+        notices.append(f"CFBD {path} unavailable ({reason}); affected signals may be incomplete.")
         return []
 
 
@@ -361,7 +372,8 @@ def main():
     year = season_year(now)
     rows = read_log()
     notices = []
-    cfbd_key, odds_key = os.getenv("CFBD_API_KEY"), os.getenv("ODDS_API_KEY")
+    cfbd_key = os.getenv("CFBD_API_KEY")
+    odds_key = (os.getenv("ODDS_API_KEY") or "").strip() or (os.getenv("THE_ODDS_API_KEY") or "").strip()
     if not cfbd_key:
         notices.append("CFBD_API_KEY missing; existing records preserved, no games collected or graded.")
         lock_rows(rows, now)
@@ -369,70 +381,101 @@ def main():
         report(list(rows.values()), now, notices)
         return
     games = []
-    for season in sorted({year} | {int(row["year"]) for row in rows.values()
-                                    if not row.get("result") and row.get("year")}):
+    upcoming_seasons = {year, season_year(now + timedelta(days=10))}
+    for season in sorted(upcoming_seasons | {int(row["year"]) for row in rows.values()
+                                              if not row.get("result") and row.get("year")}):
         for kind in ("regular", "postseason"):
             try:
-                for game in cfbd("/games", cfbd_key, year=season, seasonType=kind, classification="fbs"):
+                fetched = cfbd("/games", cfbd_key, year=season, seasonType=kind, classification="fbs")
+                if fetched == []:
+                    notices.append(f"CFBD {season} {kind} games returned an empty list.")
+                for game in fetched:
                     for field in ("start_date", "home_team", "away_team", "home_points", "away_points"):
                         parts = field.split("_")
                         game[field] = game.get(parts[0] + "".join(p.title() for p in parts[1:]))
                     games.append(game)
             except (requests.RequestException, ValueError) as exc:
-                logging.warning("CFBD games unavailable: %s", type(exc).__name__)
-                notices.append(f"CFBD {season} {kind} games unavailable; existing records preserved.")
+                reason = failure_reason(exc)
+                logging.warning("CFBD games unavailable: %s", reason)
+                notices.append(f"CFBD {season} {kind} games unavailable ({reason}); existing records preserved.")
     if not games:
         notices.append("No CFBD games available.")
-    current = [game for game in games if game.get("season") == year]
-    upcoming = [game for game in current if game.get("start_date") and not game.get("startTimeTBD")
+    upcoming = [game for game in games if game.get("season") in upcoming_seasons
+                and game.get("start_date") and not game.get("startTimeTBD")
                 and not game.get("completed")
-                and timestamp(game["start_date"]) > now]
-    events, models, portal = [], {}, []
+                and now < timestamp(game["start_date"]) <= now + timedelta(days=10)]
+    events, models_by_season, portal_by_season = [], {}, {}
     if upcoming and odds_key:
         try:
             events = odds("/odds", odds_key, regions="us", markets="totals,spreads", oddsFormat="american")
+            if events == []:
+                notices.append("Odds returned an empty list; existing lines preserved.")
         except (requests.RequestException, ValueError) as exc:
-            logging.warning("Odds unavailable: %s", type(exc).__name__)
-            notices.append("Odds unavailable; existing lines preserved.")
+            reason = failure_reason(exc)
+            logging.warning("Odds unavailable: %s", reason)
+            notices.append(f"Odds unavailable ({reason}); existing lines preserved.")
         if events:
-            advanced = []
-            for kind in ("regular", "postseason"):
-                advanced.extend(optional_cfbd("/stats/game/advanced", cfbd_key, notices,
-                                              year=year, seasonType=kind))
-            sp = optional_cfbd("/ratings/sp", cfbd_key, notices, year=year - 1)
-            returning = optional_cfbd("/player/returning", cfbd_key, notices, year=year)
-            portal = optional_cfbd("/player/portal", cfbd_key, notices, year=year)
-            models = team_models(current, advanced, sp, returning)
-            for kind in ("regular", "postseason"):
-                weather = optional_cfbd("/games/weather", cfbd_key, notices, year=year, seasonType=kind)
-                by_id = {str(item["id"]): item for item in weather}
-                for game in current:
-                    item = by_id.get(str(game["id"]), {})
-                    if not item.get("gameIndoors"):
-                        game["wind_speed"] = item.get("windSpeed")
+            for season in sorted({game["season"] for game in upcoming}):
+                current = [game for game in games if game.get("season") == season]
+                advanced = []
+                for kind in ("regular", "postseason"):
+                    advanced.extend(optional_cfbd("/stats/game/advanced", cfbd_key, notices,
+                                                  year=season, seasonType=kind))
+                sp = optional_cfbd("/ratings/sp", cfbd_key, notices, year=season - 1)
+                returning = optional_cfbd("/player/returning", cfbd_key, notices, year=season)
+                portal_by_season[season] = optional_cfbd("/player/portal", cfbd_key, notices, year=season)
+                models_by_season[season] = team_models(current, advanced, sp, returning)
+                for kind in ("regular", "postseason"):
+                    weather = optional_cfbd("/games/weather", cfbd_key, notices, year=season, seasonType=kind)
+                    by_id = {str(item["id"]): item for item in weather}
+                    for game in current:
+                        item = by_id.get(str(game["id"]), {})
+                        if not item.get("gameIndoors"):
+                            game["wind_speed"] = item.get("windSpeed")
     elif not odds_key:
-        notices.append("ODDS_API_KEY missing; existing lines preserved.")
-    roster = read_roster(year)
+        notices.append("ODDS_API_KEY or THE_ODDS_API_KEY missing; existing lines preserved.")
+    rosters = {season: read_roster(season) for season in upcoming_seasons}
+    unprojected = []
     for game in games:
         if not game.get("start_date"):
             continue
         game_id = str(game["id"])
         existing = rows.get(game_id)
         event = match_event(game, events) if game in upcoming else None
+        models = models_by_season.get(game.get("season"), {})
+        portal = portal_by_season.get(game.get("season"), [])
+        roster = rosters.get(game.get("season"), [])
         alternate = None
         if event and market(event, existing.get("bookmaker", "") if existing else "")[0] is not None and key(game["home_team"]) in models and key(game["away_team"]) in models:
             try:
                 alternate = odds(f"/events/{event['id']}/odds", odds_key, regions="us",
                                  markets="alternate_totals", oddsFormat="american")
             except (requests.RequestException, ValueError) as exc:
-                logging.warning("Alternate totals unavailable: %s", type(exc).__name__)
+                reason = failure_reason(exc)
+                logging.warning("Alternate totals unavailable: %s", reason)
+                notices.append(f"Alternate totals unavailable for {game['away_team']} at "
+                               f"{game['home_team']} ({reason}).")
+            else:
+                if alternate == []:
+                    notices.append(f"Alternate totals for {game['away_team']} at "
+                                   f"{game['home_team']} returned an empty list.")
+                    alternate = None
         updated = update_game(game, existing, event, models, roster, portal, now, alternate)
         if updated:
             rows[game_id] = updated
+        elif event:
+            total, _, _ = market(event)
+            unprojected.append({
+                "kickoff": game["start_date"], "home_team": game["home_team"], "away_team": game["away_team"],
+                "open_total": "—", "current_total": total if total is not None else "—",
+                "projection": "—", "edge": "—", "buydown_total": "—", "buydown_edge": "—",
+                "alternate_available": "unknown", "tier": "NO MODEL" if total is not None else "NO LINE",
+                "flags": "",
+            })
     # Lock recorded games even when CFBD omits them from a transient response.
     lock_rows(rows, now)
     save_log(rows)
-    report(list(rows.values()), now, notices)
+    report(list(rows.values()) + unprojected, now, notices)
 
 
 if __name__ == "__main__":
