@@ -90,8 +90,8 @@ edge. Locking adds `GAME_LOCK` but preserves the original pregame tier.
 The first observed pregame line is called open; the latest observed pregame
 line is called close once locked. Neither is necessarily the true market open
 or close. All observations for a game use the same bookmaker; if it vanishes,
-the last observation is preserved. At the original recorded kickoff, the
-projection, tier and lines are frozen even if the schedule changes. The final
+the last observation is preserved. At the earlier of the recorded and current
+scheduled kickoff, the projection, tier and lines are frozen. The final
 score and W/L/P are filled when CFBD marks a game completed; ties push.
 Results count every locked non-PASS selection against its frozen main and
 hypothetical buy-down lines. They do not model execution, price, or stake.

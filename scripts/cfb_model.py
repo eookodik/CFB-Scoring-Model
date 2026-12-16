@@ -258,7 +258,8 @@ def grade(total, home, away):
 def update_game(game, row, event, models, roster, portal, now, alternate=None):
     kickoff = timestamp(game["start_date"])
     # Existing lines and decisions are immutable once the original kickoff has passed.
-    locked = row and (now >= timestamp(row["kickoff"]) or "GAME_LOCK" in row.get("flags", "").split("|"))
+    locked = row and (now >= kickoff or now >= timestamp(row["kickoff"])
+                      or "GAME_LOCK" in row.get("flags", "").split("|"))
     if locked:
         row["flags"] = "|".join(sorted(set(filter(None, row["flags"].split("|"))) | {"GAME_LOCK"}))
         if not row.get("close_total"):
@@ -282,7 +283,8 @@ def update_game(game, row, event, models, roster, portal, now, alternate=None):
             edge = projection - total
             target = total - 3
             row = {
-                "game_id": str(game["id"]), "year": str(game["season"]), "kickoff": game["start_date"],
+                "game_id": str(game["id"]), "year": str(game["season"]),
+                "kickoff": row["kickoff"] if row and timestamp(row["kickoff"]) < kickoff else game["start_date"],
                 "home_team": game["home_team"], "away_team": game["away_team"],
                 "open_total": opening, "current_total": total, "close_total": "", "bookmaker": book,
                 "spread": "" if spread is None else spread, "raw_total": round(raw, 2),

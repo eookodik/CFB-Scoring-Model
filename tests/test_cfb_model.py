@@ -84,6 +84,18 @@ class ModelTests(unittest.TestCase):
         self.assertIn("ANTI_STEAM", changed["flags"])
         self.assertEqual(changed["tier"], "PASS")
 
+    def test_earlier_rescheduled_kickoff_locks_existing_snapshot(self):
+        game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
+                "home_team": "A", "away_team": "B"}
+        event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
+            {"key": "totals", "outcomes": [{"name": "Over", "point": 50}, {"name": "Under", "point": 50}]}]}]}
+        before = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
+        row = model.update_game(game, None, event, {"a": 35, "b": 35}, [], [], before)
+        game["start_date"] = "2026-09-01T19:00:00Z"
+        locked = model.update_game(game, row, event, {}, [], [], datetime(2026, 9, 1, 19, tzinfo=timezone.utc))
+        self.assertIn("GAME_LOCK", locked["flags"])
+        self.assertEqual(locked["close_total"], 50)
+
     def test_main_with_mocked_api_and_persistent_lock(self):
         game = {"id": 7, "season": 2026, "startDate": "2026-09-05T20:00:00Z",
                 "homeTeam": "A", "awayTeam": "B", "homePoints": None, "awayPoints": None, "completed": False}
