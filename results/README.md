@@ -1,13 +1,14 @@
 # College football totals
 
-Updated: 2026-12-15 09:04 PM EST
+Updated: 2026-12-15 09:43 PM EST
 
-Paper record (W-L-P; all non-PASS picks): main **0-0-0**; hypothetical buy-down **0-0-0**.
+Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **0-0-0**; hypothetical buy-down **0-0-0**.
 
-Open = first observed pregame line; close = last observed pregame line, not necessarily the actual market open/close.
+Open / current are observed or manually supplied lines; they may not be the actual market open/close.
 
 - CFBD /games/weather unavailable (HTTP 401); affected signals may be incomplete.
 - CFBD /games/weather unavailable (HTTP 401); affected signals may be incomplete.
+- Alternate totals unavailable for San Diego State at UNLV (HTTP 429).
 
 | Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags |
 |---|---|---:|---:|---:|---:|---|---|---|
@@ -26,4 +27,4 @@ Open = first observed pregame line; close = last observed pregame line, not nece
 | Wed Dec 23 07:30 PM EST | Stanford at Oregon State | 65.5 / 65.5 | 65.67 | 0.17 | 62.5 / 3.17 | no | PASS | PORTAL_REVIEW |
 | Wed Dec 23 09:00 PM EST | Liberty at New Mexico | 44.5 / 44.5 | 47.88 | 3.38 | 41.5 / 6.38 | no | PASS | COACH_OUT, PORTAL_REVIEW |
 | Thu Dec 24 02:30 PM EST | Wyoming at Tulane | 45.5 / 45.5 | 48.95 | 3.45 | 42.5 / 6.45 | no | STRONG LEAN | PORTAL_REVIEW |
-| Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 51.5 | 53.12 | 1.62 | 48.5 / 4.62 | no | LEAN | PORTAL_REVIEW |
+| Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 51.5 | 53.12 | 1.62 | 48.5 / 4.62 | unknown | LEAN | PORTAL_REVIEW |
