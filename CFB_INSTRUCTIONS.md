@@ -125,3 +125,28 @@ They do not model execution, price, or stake. API outages
 or missing secrets preserve existing records; a stale line may be shown until
 the next successful refresh. Keep the CSV when deploying or paper history is
 lost.
+
+## ESPN performance report
+
+Run `python grade_cfb.py` from a full Git checkout (use `git fetch --unshallow`
+if necessary). It reconstructs published decisions from the first-parent
+history of `results/README.md` and compatible CSV snapshots under `data/` and
+`results/`. A publication must precede kickoff; later PASS decisions cancel
+earlier picks, and retrospective entries are excluded. History before the
+repository's first available snapshot cannot be recovered. The ledger
+`data/cfb_settled_log.csv` includes pending selections as well as ESPN-graded
+WIN, LOSS, and PUSH results. Only the main recommended total is graded, not
+the hypothetical buy-down. A missing or ambiguous ESPN match remains pending;
+an ESPN request failure stops the run instead of publishing partial results.
+
+`results/CFB_PERFORMANCE.md` breaks down the current season (August 1 onward)
+by tier. The latest slate is the Monday–Sunday week containing the most recent
+graded game; the last seven days include today in Eastern time. Win percentage
+is wins divided by wins plus losses, excluding pushes. Future, unfinished, and
+unmatched selections do not count.
+
+The `grade-cfb.yml` workflow can be run manually and runs at 8:35 AM Eastern.
+Its 12:35 and 13:35 UTC schedules cover daylight and standard time; the
+schedule for the other offset exits without grading. It needs no API keys and commits the
+ledger and report to the checked-out branch. GitHub scheduled runs can be
+delayed; Actions must be enabled with contents-write permission.

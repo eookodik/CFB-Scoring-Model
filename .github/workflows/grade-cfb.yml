@@ -1,0 +1,54 @@
+name: Grade college football totals
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Together these cover 8:35 AM Eastern in both daylight and standard time.
+    - cron: '35 12 * * *'
+    - cron: '35 13 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cfb-collect
+  cancel-in-progress: false
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Eastern schedule
+        id: schedule
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          offset=$(TZ=America/New_York date +%z)
+          if [ "$EVENT_NAME" = workflow_dispatch ] ||
+             { [ "$SCHEDULE" = '35 12 * * *' ] && [ "$offset" = -0400 ]; } ||
+             { [ "$SCHEDULE" = '35 13 * * *' ] && [ "$offset" = -0500 ]; }; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.schedule.outputs.run == 'true'
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        if: steps.schedule.outputs.run == 'true'
+        with:
+          python-version: '3.12'
+      - name: Grade ESPN finals
+        if: steps.schedule.outputs.run == 'true'
+        run: python grade_cfb.py
+      - name: Commit results
+        if: steps.schedule.outputs.run == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/cfb_settled_log.csv results/CFB_PERFORMANCE.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Update college football performance" -m "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>"
+            git pull --rebase
+            git push
+          fi
