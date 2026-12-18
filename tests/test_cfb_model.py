@@ -43,7 +43,7 @@ class ModelTests(unittest.TestCase):
             {"team": "C", "position": "QB", "point_adj": "-6"},
         ]
         adjustment, flags = model.roster_effect(["A", "B"], entries)
-        self.assertEqual(adjustment, -6.5)
+        self.assertEqual(adjustment, -6.75)
         self.assertEqual(flags, {"QB_OUT", "COACH_OUT", "STARTER_OUT"})
         for edge, expected in [(1.49, "PASS"), (1.5, "LEAN"), (2.5, "STRONG LEAN"), (3.5, "TOP PRIORITY")]:
             self.assertEqual(model.tier(edge, set()), expected)
@@ -62,6 +62,53 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(adjustment, -4.75)
             self.assertEqual(flags, {"STARTER_OUT", "QB_OUT"})
 
+    def test_long_absence_is_discounted_but_still_blocks_for_starting_qb(self):
+        roster = [{"team": "A", "position": "QB", "point_adj": "-6", "games_missed_prior": "3"},
+                  {"team": "A", "position": "HC", "point_adj": "-1.5", "games_missed_prior": "3"}]
+        adjustment, flags = model.roster_effect(["A"], roster)
+        self.assertEqual(adjustment, -1.5)
+        self.assertEqual(flags, {"STARTER_OUT", "QB_OUT", "COACH_OUT"})
+
+    def test_buy_down_tier_thresholds_and_guardrails(self):
+        cases = [
+            (-0.01, 4.5, "PASS"), (0.0, 3.49, "PASS"),
+            (0.0, 3.5, "STRONG LEAN"), (1.49, 4.49, "STRONG LEAN"),
+            (1.5, 4.5, "TOP PRIORITY"), (2.5, 3.0, "STRONG LEAN"),
+            (3.5, 3.0, "TOP PRIORITY"),
+        ]
+        for edge, buy_down_edge, expected in cases:
+            with self.subTest(edge=edge, buy_down_edge=buy_down_edge):
+                self.assertEqual(model.tier(edge, set(), True, buy_down_edge), expected)
+        for flag in model.BLOCKING:
+            self.assertEqual(model.tier(5, {flag}, True, 8), "PASS")
+        self.assertEqual(model.tier(1.5, set(), False, 4.5), "LEAN")
+
+    def test_buy_down_requires_exact_alternate_from_same_book(self):
+        game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
+                "home_team": "A", "away_team": "B"}
+        event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
+            {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
+                                            {"name": "Under", "point": 50}]}]}]}
+        now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
+        def alternate(book, point):
+            return {"bookmakers": [{"key": book, "markets": [
+                {"key": "alternate_totals", "outcomes": [{"name": "Over", "point": point}]}]}]}
+
+        for alt, availability, expected, flags in [
+                (None, "unknown", "LEAN", ""),
+                (alternate("y", 47), "no", "LEAN", ""),
+                (alternate("x", 46.5), "no", "LEAN", ""),
+                (alternate("x", 47), "yes", "TOP PRIORITY", "BUY-DOWN")]:
+            with self.subTest(alt=alt):
+                row = model.update_game(game, None, event, {"a": 28, "b": 28}, [], now, alt)
+                self.assertEqual((row["edge"], row["buydown_edge"]), (1.5, 4.5))
+                self.assertEqual((row["alternate_available"], row["tier"], row["flags"]),
+                                 (availability, expected, flags))
+        row = model.update_game(game, None, event, {"a": 26, "b": 26}, [], now, alternate("x", 47))
+        self.assertEqual((row["edge"], row["tier"], row["flags"]), (0.5, "STRONG LEAN", "BUY-DOWN"))
+        row = model.update_game(game, None, event, {"a": 32, "b": 32}, [], now, alternate("x", 47))
+        self.assertEqual((row["tier"], row["flags"]), ("TOP PRIORITY", ""))
+
     def test_coach_and_starters_adjust_projection_before_tiering(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
                 "home_team": "A", "away_team": "B"}
@@ -77,8 +124,8 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(row["flags"], "COACH_OUT")
         roster = [{"team": "A", "position": "WR", "point_adj": "-1", "games_missed_prior": "3"}]
         row = model.update_game(game, None, event, {"a": 34.8, "b": 34.8}, roster, now)
-        self.assertEqual(row["projection"], 54.65)
-        self.assertEqual(row["roster_adjustment"], -0.25)
+        self.assertEqual(row["projection"], 54.9)
+        self.assertEqual(row["roster_adjustment"], 0)
         self.assertEqual(row["flags"], "STARTER_OUT")
 
     def test_lock_preserves_decision_and_grades(self):
@@ -205,17 +252,23 @@ class ModelTests(unittest.TestCase):
 
     def test_gasparilla_roster_adjustment(self):
         roster = model.read_roster(2026)
+        entries = {row["player"]: row for row in roster if row["team"] == "Alabama"}
+        for player, position, points in [("Zabien Brown", "CB", 1.25),
+                                         ("Yhonzae Pierre", "EDGE", 1.0)]:
+            row = entries[player]
+            self.assertEqual((row["position"], float(row["point_adj"]), row["games_missed_prior"]),
+                             (position, points, "0"))
         adjustment, flags = model.roster_effect(["Alabama", "Cincinnati"], roster)
-        self.assertEqual(adjustment, -2.0)
+        self.assertEqual(adjustment, -1.25)
         self.assertEqual(flags, {"STARTER_OUT", "COACH_OUT"})
 
     def test_cfp_roster_including_nonstarting_qb(self):
         roster = model.read_roster(2026)
         adjustment, flags = model.roster_effect(["BYU", "Indiana"], roster)
-        self.assertEqual(adjustment, 1.875)
+        self.assertEqual(adjustment, 2.0)
         self.assertEqual(flags, {"STARTER_OUT"})
         adjustment, flags = model.roster_effect(["Tennessee", "Iowa"], roster)
-        self.assertEqual(adjustment, -2.6875)
+        self.assertEqual(adjustment, -2.75)
         self.assertEqual(flags, {"STARTER_OUT"})
         self.assertEqual(model.tier(2.5, flags), "STRONG LEAN")
         with self.assertRaises(ValueError):
