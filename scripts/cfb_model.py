@@ -153,7 +153,7 @@ def roster_effect(teams, entries):
                     flags.add("QB_OUT")
             points = number(row.get("point_adj"), 0)
             missed = number(row.get("games_missed_prior"), 0)
-            adjustment += points * (0.25 if missed >= 3 else 1)
+            adjustment += points * (0 if missed >= 3 else 1)
     return max(-12.0, min(6.0, adjustment)), flags
 
 
@@ -282,14 +282,16 @@ def match_event(game, events):
     return matches[0] if len(matches) == 1 else None
 
 
-def tier(edge, flags):
-    if BLOCKING.intersection(flags) or edge < 1.5:
+def tier(edge, flags, alt_offered=False, buy_down_edge=None):
+    if BLOCKING.intersection(flags):
         return "PASS"
-    if edge >= 3.5:
+    if edge >= 3.5 or (alt_offered and edge >= 0 and buy_down_edge is not None
+                       and buy_down_edge >= 4.5):
         return "TOP PRIORITY"
-    if edge >= 2.5:
+    if edge >= 2.5 or (alt_offered and edge >= 0 and buy_down_edge is not None
+                       and buy_down_edge >= 3.5):
         return "STRONG LEAN"
-    return "LEAN"
+    return "LEAN" if edge >= 1.5 else "PASS"
 
 
 def grade(total, home, away):
@@ -331,6 +333,11 @@ def update_game(game, row, event, models, roster, now, alternate=None):
             projection = 0.75 * opening + 0.25 * (raw - adjustment) + adjustment
             edge = projection - total
             target = total - 3
+            buy_down_edge = projection - target
+            alt_offered = alternate is not None and alternate_available(alternate, book, target)
+            selected_tier = tier(edge, flags, alt_offered, buy_down_edge)
+            if selected_tier != tier(edge, flags):
+                flags.add("BUY-DOWN")
             row = {
                 "game_id": str(game["id"]), "year": str(game["season"]),
                 "kickoff": row["kickoff"] if row and timestamp(row["kickoff"]) < kickoff else game["start_date"],
@@ -338,11 +345,11 @@ def update_game(game, row, event, models, roster, now, alternate=None):
                 "open_total": opening, "current_total": total, "close_total": "", "bookmaker": book,
                 "spread": "" if spread is None else spread, "raw_total": round(raw, 2),
                 "projection": round(projection, 2), "edge": round(edge, 2),
-                "buydown_total": target, "buydown_edge": round(projection - target, 2),
+                "buydown_total": target, "buydown_edge": round(buy_down_edge, 2),
                 "alternate_available": ("unknown" if alternate is None else
-                                        "yes" if alternate_available(alternate, book, target) else "no"),
+                                        "yes" if alt_offered else "no"),
                 "roster_adjustment": adjustment, "flags": "|".join(sorted(flags)),
-                "tier": tier(edge, flags), "home_score": "", "away_score": "", "result": "",
+                "tier": selected_tier, "home_score": "", "away_score": "", "result": "",
                 "buydown_result": "", "updated_at": now.isoformat(),
             }
     if row and game.get("completed"):

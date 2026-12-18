@@ -96,7 +96,7 @@ Set `point_adj` to -6 for a newly missing starting QB, typically
 starters (including CB, EDGE, DL, LB and S). Values are explicit estimates,
 not inferred from position; use a different estimate when warranted.
 The optional `games_missed_prior` column defaults to zero. At three or more
-prior missed games a player's listed adjustment is reduced by 75%, including
+prior missed games a player's listed adjustment is fully discounted, including
 values already described as baked in; the starting-QB flag still applies.
 `STARTER_OUT` is informational (including missing significant contributors) and the report shows the net roster
 adjustment, including coaching. Use one `COACH`, `OC`, or `HC` row or a
@@ -117,8 +117,11 @@ Blocking flags: `QB_OUT`, `ANTI_STEAM` (first-to-current drop
 at least 1.5), `BLOWOUT` (absolute spread at least 21), `HIGH_WIND` (outdoor
 forecast wind at least 18 mph), `GAME_LOCK`. `COACH_OUT` and `STARTER_OUT` are
 informational. Unblocked edges >=3.5, >=2.5, and >=1.5 are TOP PRIORITY,
-STRONG LEAN, and LEAN respectively; otherwise PASS. Thresholds use unrounded
-edge. Locking adds `GAME_LOCK` but preserves the original pregame tier.
+STRONG LEAN, and LEAN respectively; otherwise PASS. When the exact buy-down
+over is offered and the main edge is nonnegative, buy-down edges >=4.5 and
+>=3.5 also qualify for TOP PRIORITY and STRONG LEAN respectively. A
+`BUY-DOWN` flag marks tiers raised by the alternate line. Thresholds use
+unrounded edges. Locking adds `GAME_LOCK` but preserves the original pregame tier.
 
 ## Paper log and limitations
 
