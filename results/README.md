@@ -1,6 +1,6 @@
 # College football totals
 
-Updated: 2026-12-18 09:12 AM EST
+Updated: 2026-12-18 09:41 AM EST
 
 Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **0-0-0**; hypothetical buy-down **0-0-0**.
 
@@ -13,15 +13,15 @@ Open / current are observed or manually supplied lines; they may not be the actu
 |---|---|---:|---:|---:|---:|---|---|---|---:|
 | Tue Dec 15 09:00 PM EST | Buffalo at North Texas | 57.5 / 56.5 | 58.16 | 1.66 | 53.5 / 4.66 | unknown | LEAN | GAME_LOCK, MANUAL, PORTAL_REVIEW, RETROSPECTIVE | 0.0 |
 | Fri Dec 18 11:00 AM EST | UConn at Florida Atlantic | 67.5 / 68.5 | 65.48 | -3.02 | 65.5 / -0.02 | yes | PASS | COACH_OUT | -1.5 |
-| Fri Dec 18 02:30 PM EST | Cincinnati at Alabama | 54.5 / 54.5 | 54.47 | -0.03 | 51.5 / 2.97 | yes | PASS | COACH_OUT, STARTER_OUT | -2.0 |
-| Fri Dec 18 08:00 PM EST | Indiana at BYU | 44.5 / 44.5 | 50.19 | 5.69 | 41.5 / 8.69 | yes | TOP PRIORITY | STARTER_OUT | 1.875 |
-| Sat Dec 19 12:00 PM EST | Iowa at Tennessee | 36.5 / 36.5 | 38.02 | 1.52 | 33.5 / 4.52 | yes | LEAN | STARTER_OUT | -2.6875 |
-| Sat Dec 19 03:30 PM EST | Boise State at Texas | 51.5 / 51.5 | 53.82 | 2.32 | 48.5 / 5.32 | yes | LEAN | — | 0.0 |
+| Fri Dec 18 02:30 PM EST | Cincinnati at Alabama | 54.5 / 54.5 | 55.22 | 0.72 | 51.5 / 3.72 | yes | STRONG LEAN | BUY-DOWN, COACH_OUT, STARTER_OUT | -1.25 |
+| Fri Dec 18 08:00 PM EST | Indiana at BYU | 44.5 / 44.5 | 50.32 | 5.82 | 41.5 / 8.82 | yes | TOP PRIORITY | STARTER_OUT | 2.0 |
+| Sat Dec 19 12:00 PM EST | Iowa at Tennessee | 36.5 / 36.5 | 37.96 | 1.46 | 33.5 / 4.46 | yes | STRONG LEAN | BUY-DOWN, STARTER_OUT | -2.75 |
+| Sat Dec 19 03:30 PM EST | Boise State at Texas | 51.5 / 51.5 | 53.82 | 2.32 | 48.5 / 5.32 | yes | TOP PRIORITY | BUY-DOWN | 0.0 |
 | Sat Dec 19 07:30 PM EST | Texas Tech at Miami | 62.5 / 64.5 | 62.7 | -1.8 | 61.5 / 1.2 | yes | PASS | — | 0.0 |
-| Mon Dec 21 02:30 PM EST | Western Michigan at Texas State | 55.5 / 55.5 | 56.05 | 0.55 | 52.5 / 3.55 | yes | PASS | COACH_OUT | -1.5 |
+| Mon Dec 21 02:30 PM EST | Western Michigan at Texas State | 55.5 / 55.5 | 56.05 | 0.55 | 52.5 / 3.55 | yes | STRONG LEAN | BUY-DOWN, COACH_OUT | -1.5 |
 | Tue Dec 22 01:30 PM EST | Delaware at Miami (OH) | 55.5 / 55.5 | 57.29 | 1.79 | 52.5 / 4.79 | no | LEAN | — | 0.0 |
 | Tue Dec 22 05:00 PM EST | Toledo at Georgia Southern | 54.5 / 53.5 | 55.1 | 1.6 | 50.5 / 4.6 | no | LEAN | — | 0.0 |
-| Tue Dec 22 08:30 PM EST | Arizona State at Washington | 50.5 / 50.5 | 52.67 | 2.17 | 47.5 / 5.17 | yes | LEAN | — | 0.0 |
+| Tue Dec 22 08:30 PM EST | Arizona State at Washington | 50.5 / 50.5 | 52.67 | 2.17 | 47.5 / 5.17 | yes | TOP PRIORITY | BUY-DOWN | 0.0 |
 | Wed Dec 23 02:00 PM EST | Louisiana at Jacksonville State | 50.5 / 48.5 | 52.7 | 4.2 | 45.5 / 7.2 | no | PASS | ANTI_STEAM | 0.0 |
 | Wed Dec 23 05:30 PM EST | UTSA at Air Force | 53.5 / 54.5 | 53.65 | -0.85 | 51.5 / 2.15 | no | PASS | COACH_OUT | -1.5 |
 | Wed Dec 23 07:30 PM EST | Stanford at Oregon State | 65.5 / 66.5 | 65.67 | -0.83 | 63.5 / 2.17 | no | PASS | — | 0.0 |
