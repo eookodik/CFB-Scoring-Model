@@ -26,8 +26,8 @@ COLUMNS = [
     "flags", "tier", "home_score", "away_score", "result", "buydown_result",
     "updated_at",
 ]
-BLOCKING = {"QB_OUT", "ANTI_STEAM", "BLOWOUT", "HIGH_WIND", "GAME_LOCK", "COACH_OUT"}
-ACTIVE = {"OUT", "OPT_OUT", "TRANSFER", "DOUBTFUL", "COACH_OUT"}
+BLOCKING = {"QB_OUT", "ANTI_STEAM", "BLOWOUT", "HIGH_WIND", "GAME_LOCK"}
+ACTIVE = {"OUT", "OPT_OUT", "TRANSFER", "PORTAL", "INJURY", "DOUBTFUL", "COACH_OUT"}
 
 
 def season_year(now):
@@ -132,26 +132,28 @@ def read_manual_slate(notices):
     return events
 
 
-def roster_effect(teams, entries, portal):
-    adjustment, flags, defenders = 0.0, set(), defaultdict(int)
+def roster_effect(teams, entries):
+    adjustment, flags = 0.0, set()
     selected = {key(team) for team in teams}
     for row in entries:
         team = key(row.get("team", ""))
         if team not in selected:
             continue
-        position = row.get("position", "").upper()
-        if position == "QB":
-            flags.add("QB_OUT")
+        position = row.get("position", "").strip().upper()
         if position in {"COACH", "OC", "HC"} or row.get("status", "").upper() == "COACH_OUT":
             flags.add("COACH_OUT")
-        if position in {"DEF", "DL", "LB", "DB", "CB", "S"}:
-            defenders[team] += 1
-        adjustment += number(row.get("point_adj"), 0)
-    adjustment += 1.5 * sum(count >= 2 for count in defenders.values())
-    # Portal participation alone does not establish a starter or current availability.
-    for player in portal:
-        if key(player.get("origin", "")) in selected:
-            flags.add("PORTAL_REVIEW")
+            adjustment += number(row.get("point_adj"), -1.5)
+        else:
+            flags.add("STARTER_OUT")
+            if position == "QB":
+                starting = (row.get("starting_qb") or "").strip().lower()
+                if starting not in {"", "yes", "no"}:
+                    raise ValueError(f"Invalid starting_qb value for {row.get('player', 'QB')}: {starting}")
+                if starting != "no":
+                    flags.add("QB_OUT")
+            points = number(row.get("point_adj"), 0)
+            missed = number(row.get("games_missed_prior"), 0)
+            adjustment += points * (0.25 if missed >= 3 else 1)
     return max(-12.0, min(6.0, adjustment)), flags
 
 
@@ -298,7 +300,7 @@ def grade(total, home, away):
     return "W" if score > total else "L" if score < total else "P"
 
 
-def update_game(game, row, event, models, roster, portal, now, alternate=None):
+def update_game(game, row, event, models, roster, now, alternate=None):
     kickoff = timestamp(game["start_date"])
     # Existing lines and decisions are immutable once the original kickoff has passed.
     locked = row and (now >= kickoff or now >= timestamp(row["kickoff"])
@@ -313,7 +315,7 @@ def update_game(game, row, event, models, roster, portal, now, alternate=None):
         if total is not None and home in models and away in models:
             opening = number(row.get("open_total")) if row else None
             opening = event.get("manual_open_total", total) if opening is None else opening
-            adjustment, flags = roster_effect([game["home_team"], game["away_team"]], roster, portal)
+            adjustment, flags = roster_effect([game["home_team"], game["away_team"]], roster)
             if "manual_open_total" in event:
                 flags.add("MANUAL")
                 if now >= kickoff:
@@ -326,7 +328,7 @@ def update_game(game, row, event, models, roster, portal, now, alternate=None):
             if wind is not None and wind >= 18:
                 flags.add("HIGH_WIND")
             raw = models[home] + models[away] + adjustment
-            projection = 0.75 * opening + 0.25 * raw
+            projection = 0.75 * opening + 0.25 * (raw - adjustment) + adjustment
             edge = projection - total
             target = total - 3
             row = {
@@ -373,15 +375,15 @@ def report(rows, now, notices):
     if not slate:
         lines.append("No games currently available for the slate.")
     else:
-        lines.extend(["| Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags |",
-                      "|---|---|---:|---:|---:|---:|---|---|---|"])
+        lines.extend(["| Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. |",
+                      "|---|---|---:|---:|---:|---:|---|---|---|---:|"])
         for row in slate:
             kickoff = timestamp(row["kickoff"]).astimezone(ET).strftime("%a %b %d %I:%M %p %Z")
             flags = row.get("flags", "").replace("|", ", ") or "—"
             lines.append(f"| {kickoff} | {row['away_team']} at {row['home_team']} | "
                          f"{row['open_total']} / {row['current_total']} | {row['projection']} | {row['edge']} | "
                          f"{row['buydown_total']} / {row['buydown_edge']} | {row['alternate_available']} | "
-                         f"{row['tier']} | {flags} |")
+                         f"{row['tier']} | {flags} | {row.get('roster_adjustment', '—')} |")
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -397,6 +399,54 @@ def optional_cfbd(path, api_key, notices, **params):
         logging.warning("CFBD %s unavailable: %s", path, reason)
         notices.append(f"CFBD {path} unavailable ({reason}); affected signals may be incomplete.")
         return []
+
+
+def add_forecast_wind(games, venues, now, notices):
+    venues_by_id = {str(venue["id"]): venue for venue in venues if venue.get("id") is not None}
+    forecasts = {}
+    for game in games:
+        label = f"{game['away_team']} at {game['home_team']}"
+        if timestamp(game["start_date"]) <= now:
+            notices.append(f"Forecast wind unavailable for {label}: kickoff has passed.")
+            continue
+        venue = venues_by_id.get(str(game.get("venueId")))
+        if not venue or not isinstance(venue.get("dome"), bool):
+            notices.append(f"Forecast wind unavailable for {label}: venue or indoor status unknown.")
+            continue
+        if venue["dome"]:
+            continue
+        latitude, longitude = number(venue.get("latitude")), number(venue.get("longitude"))
+        if latitude is None or longitude is None or not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            notices.append(f"Forecast wind unavailable for {label}: venue coordinates missing or invalid.")
+            continue
+        venue_id = str(venue["id"])
+        if venue_id not in forecasts:
+            try:
+                data = fetch("https://api.open-meteo.com/v1/forecast",
+                             {"latitude": latitude, "longitude": longitude,
+                              "hourly": "wind_speed_10m", "wind_speed_unit": "mph",
+                              "timezone": "UTC", "forecast_days": 16})
+                hourly = data["hourly"]
+                times, speeds = hourly["time"], hourly["wind_speed_10m"]
+                if not isinstance(times, list) or not isinstance(speeds, list) or len(times) != len(speeds):
+                    raise ValueError("invalid hourly forecast")
+                forecasts[venue_id] = [(timestamp(t + "Z"), number(speed))
+                                       for t, speed in zip(times, speeds)]
+            except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+                reason = failure_reason(exc)
+                logging.warning("Open-Meteo forecast unavailable for venue %s: %s", venue_id, reason)
+                forecasts[venue_id] = reason
+        forecast = forecasts[venue_id]
+        if isinstance(forecast, str):
+            notices.append(f"Forecast wind unavailable for {label}: Open-Meteo {forecast}.")
+            continue
+        if forecast:
+            kickoff = timestamp(game["start_date"])
+            closest = min(forecast, key=lambda item: abs((item[0] - kickoff).total_seconds()))
+            if abs((closest[0] - kickoff).total_seconds()) <= 1800 and closest[1] is not None:
+                game["wind_speed"] = closest[1]
+                continue
+        notices.append(f"Forecast wind unavailable for {label}: Open-Meteo data missing or out of range.")
 
 
 def lock_rows(rows, now):
@@ -447,7 +497,7 @@ def main():
                 and game.get("start_date") and not game.get("startTimeTBD")
                 and not game.get("completed")
                 and now < timestamp(game["start_date"]) <= now + timedelta(days=10)]
-    events, models_by_season, portal_by_season = [], {}, {}
+    events, models_by_season = [], {}
     if (upcoming or manual_events) and odds_key:
         try:
             events = odds("/odds", odds_key, regions="us", markets="totals,spreads", oddsFormat="american")
@@ -486,15 +536,9 @@ def main():
                                               year=season, seasonType=kind))
             sp = optional_cfbd("/ratings/sp", cfbd_key, notices, year=season - 1)
             returning = optional_cfbd("/player/returning", cfbd_key, notices, year=season)
-            portal_by_season[season] = optional_cfbd("/player/portal", cfbd_key, notices, year=season)
             models_by_season[season] = team_models(current, advanced, sp, returning)
-            for kind in ("regular", "postseason"):
-                weather = optional_cfbd("/games/weather", cfbd_key, notices, year=season, seasonType=kind)
-                by_id = {str(item["id"]): item for item in weather}
-                for game in current:
-                    item = by_id.get(str(game["id"]))
-                    if item and not item.get("gameIndoors"):
-                        game["wind_speed"] = item.get("windSpeed")
+        venues = optional_cfbd("/venues", cfbd_key, notices)
+        add_forecast_wind(model_games, venues, now, notices)
     rosters = {season: read_roster(season) for season in upcoming_seasons | manual_seasons}
     unprojected = []
     for game in games:
@@ -507,7 +551,6 @@ def main():
         if not any(match_event(game, [item]) for item in events) and game_id in manual_matches:
             event = manual_matches[game_id]
         models = models_by_season.get(game.get("season"), {})
-        portal = portal_by_season.get(game.get("season"), [])
         roster = rosters.get(game.get("season"), [])
         if (event and "manual_open_total" in event and existing and now < timestamp(game["start_date"])
                 and existing.get("bookmaker") not in ("", "manual")):
@@ -528,7 +571,7 @@ def main():
                     notices.append(f"Alternate totals for {game['away_team']} at "
                                    f"{game['home_team']} returned an empty list.")
                     alternate = None
-        updated = update_game(game, existing, event, models, roster, portal, now, alternate)
+        updated = update_game(game, existing, event, models, roster, now, alternate)
         if updated:
             rows[game_id] = updated
         elif event:
