@@ -1,19 +1,19 @@
 # College football totals
 
-Updated: 2026-12-18 10:36 AM EST
+Updated: 2026-12-18 04:21 PM EST
 
 Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **0-0-0**; hypothetical buy-down **0-0-0**.
 
 Open / current are observed or manually supplied lines; they may not be the actual market open/close.
 
+- Odds unavailable (HTTP 401); existing lines preserved.
 - Forecast wind unavailable for Buffalo at North Texas: kickoff has passed.
-- Forecast wind unavailable for Delaware at Miami (OH): venue coordinates missing or invalid.
 
 | Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. |
 |---|---|---:|---:|---:|---:|---|---|---|---:|
 | Tue Dec 15 09:00 PM EST | Buffalo at North Texas | 57.5 / 56.5 | 58.16 | 1.66 | 53.5 / 4.66 | unknown | LEAN | GAME_LOCK, MANUAL, PORTAL_REVIEW, RETROSPECTIVE | 0.0 |
-| Fri Dec 18 11:00 AM EST | UConn at Florida Atlantic | 67.5 / 68.5 | 65.48 | -3.02 | 65.5 / -0.02 | yes | PASS | COACH_OUT | -1.5 |
-| Fri Dec 18 02:30 PM EST | Cincinnati at Alabama | 54.5 / 54.5 | 55.22 | 0.72 | 51.5 / 3.72 | yes | STRONG LEAN | BUY-DOWN, COACH_OUT, STARTER_OUT | -1.25 |
+| Fri Dec 18 11:00 AM EST | UConn at Florida Atlantic | 67.5 / 68.5 | 65.48 | -3.02 | 65.5 / -0.02 | yes | PASS | COACH_OUT, GAME_LOCK | -1.5 |
+| Fri Dec 18 02:30 PM EST | Cincinnati at Alabama | 54.5 / 54.5 | 55.22 | 0.72 | 51.5 / 3.72 | yes | STRONG LEAN | BUY-DOWN, COACH_OUT, GAME_LOCK, STARTER_OUT | -1.25 |
 | Fri Dec 18 08:00 PM EST | Indiana at BYU | 44.5 / 44.5 | 50.32 | 5.82 | 41.5 / 8.82 | yes | TOP PRIORITY | STARTER_OUT | 2.0 |
 | Sat Dec 19 12:00 PM EST | Iowa at Tennessee | 36.5 / 36.5 | 37.96 | 1.46 | 33.5 / 4.46 | yes | STRONG LEAN | BUY-DOWN, STARTER_OUT | -2.75 |
 | Sat Dec 19 03:30 PM EST | Boise State at Texas | 51.5 / 51.5 | 53.82 | 2.32 | 48.5 / 5.32 | yes | TOP PRIORITY | BUY-DOWN | 0.0 |
