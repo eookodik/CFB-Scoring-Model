@@ -77,33 +77,45 @@ than four advanced observations are available, do not project that team.
 The model uses available per-game advanced team statistics (PPA, success,
 explosiveness, plays as a pace proxy), not an official opponent-adjusted CFBD
 rating. It sums the two team indices and the roster adjustment for raw total.
-The projection is `0.75 * first observed total + 0.25 * raw total`.
+The projection is `0.75 * first observed total + 0.25 * (sum of team indices)
++ roster adjustment`, so availability changes apply in full after blending.
 Main edge is projection minus the latest observed total, and the buy-down
 comparison uses `current total - 3`. The buy-down is hypothetical unless the
 same bookmaker offers that exact alternate over; pricing is not evaluated.
 
 ## Roster and guardrails
 
-Replace the example year 2099 rows in `data/roster_adjustments.csv`. Use exact
-CFBD team names and the current season. Active statuses are `OUT`, `DOUBTFUL`,
-`OPT_OUT`, `TRANSFER`, and `COACH_OUT`; remove or change a row when no longer
-active. Set `point_adj` per player (for example -6 for a starting QB and -1.5
-for WR1/RB1). Use `QB` only for a missing starting QB, `WR1` or `RB1` for key
-skill players, and `DEF`, `DL`, `LB`, `DB`, `CB`, or `S` for defensive
-starters. Two or more defensive starters out on a team automatically add 1.5
-points. Use `COACH`, `OC`, or `HC` or status `COACH_OUT` for departed
-play-callers. The total adjustment is capped between -12 and +6.
+Maintain `data/roster_adjustments.csv` using exact CFBD team names and the
+current season. Active statuses are `OUT`, `DOUBTFUL`, `OPT_OUT`, `TRANSFER`,
+`PORTAL`, `INJURY`, and `COACH_OUT`; remove or change a row when no longer
+active. Enter verified missing starters or significant contributors. Use `QB`
+for quarterbacks; the optional `starting_qb` column defaults to `yes`, and must
+be set to `no` for a missing co-QB or backup when the starting QB is active.
+Set `point_adj` to -6 for a newly missing starting QB, typically
+-1 to -1.5 for offensive skill/OL starters, and +0.75 to +1.5 for defensive
+starters (including CB, EDGE, DL, LB and S). Values are explicit estimates,
+not inferred from position; use a different estimate when warranted.
+The optional `games_missed_prior` column defaults to zero. At three or more
+prior missed games a player's listed adjustment is reduced by 75%, including
+values already described as baked in; the starting-QB flag still applies.
+`STARTER_OUT` is informational (including missing significant contributors) and the report shows the net roster
+adjustment, including coaching. Use one `COACH`, `OC`, or `HC` row or a
+`COACH_OUT` status per coaching change, with -1.5 for a departed play-caller or
+-0.5 for an internally promoted offensive coordinator/QB coach. Do not enter
+both the departure and replacement as separate coaching changes. Coaching
+adjustments are not discounted by games missed. The total adjustment is capped
+between -12 and +6. Manually maintain injuries and verified portal departures;
+the model does not infer starter status from the transfer portal.
 
-Portal entries from CFBD flag `PORTAL_REVIEW` for affected origin teams, but
-do not establish a starter, current availability, or a point impact. Check
-entries manually and add verified departures to the CSV. CFBD's documented
-API does not provide an injury feed; manually maintain injuries in the CSV.
-The model does not assume that missing weather means calm weather; weather
-may be unavailable, and a missing spread cannot be checked.
+The model retrieves venue coordinates and indoor status from CFBD `/venues`
+and uses the nearest hourly Open-Meteo forecast in mph at kickoff (up to 30
+minutes away). Indoor games are exempt. Forecasts are not historical weather;
+past manual games, missing venues, or unavailable/out-of-range forecasts are
+reported as unavailable, not assumed calm. A missing spread cannot be checked.
 
-Blocking flags: `QB_OUT`, `COACH_OUT`, `ANTI_STEAM` (first-to-current drop
+Blocking flags: `QB_OUT`, `ANTI_STEAM` (first-to-current drop
 at least 1.5), `BLOWOUT` (absolute spread at least 21), `HIGH_WIND` (outdoor
-CFBD weather wind at least 18 mph), `GAME_LOCK`. `PORTAL_REVIEW` is
+forecast wind at least 18 mph), `GAME_LOCK`. `COACH_OUT` and `STARTER_OUT` are
 informational. Unblocked edges >=3.5, >=2.5, and >=1.5 are TOP PRIORITY,
 STRONG LEAN, and LEAN respectively; otherwise PASS. Thresholds use unrounded
 edge. Locking adds `GAME_LOCK` but preserves the original pregame tier.
