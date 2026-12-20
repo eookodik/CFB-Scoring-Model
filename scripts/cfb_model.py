@@ -22,12 +22,16 @@ ET = pytz.timezone("America/New_York")
 COLUMNS = [
     "game_id", "year", "kickoff", "home_team", "away_team", "open_total",
     "current_total", "close_total", "bookmaker", "spread", "raw_total", "projection", "edge",
-    "buydown_total", "buydown_edge", "alternate_available", "roster_adjustment",
+    "buydown_total", "buydown_edge", "alternate_available", "roster_adjustment", "style_adjustment",
     "flags", "tier", "home_score", "away_score", "result", "buydown_result",
     "updated_at",
 ]
 BLOCKING = {"QB_OUT", "ANTI_STEAM", "BLOWOUT", "HIGH_WIND", "GAME_LOCK"}
-ACTIVE = {"OUT", "OPT_OUT", "TRANSFER", "PORTAL", "INJURY", "DOUBTFUL", "COACH_OUT"}
+ACTIVE = {"OUT", "OPT_OUT", "TRANSFER", "PORTAL", "INJURY", "DOUBTFUL", "COACH_OUT", "QUESTIONABLE"}
+PASS_PLAYS = {"Pass Reception", "Pass Incompletion", "Pass Interception", "Passing Touchdown", "Sack"}
+RUSH_PLAYS = {"Rush", "Rushing Touchdown"}
+ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/football/college-football"
+ESPN_CORE = "https://sports.core.api.espn.com/v2/sports/football/leagues/college-football"
 
 
 def season_year(now):
@@ -94,7 +98,9 @@ def read_roster(year):
         return []
     with ROSTER.open(newline="", encoding="utf-8-sig") as file:
         return [row for row in csv.DictReader(file)
-                if row.get("year") == str(year) and row.get("status", "").upper() in ACTIVE]
+                if row.get("year") == str(year) and row.get("status", "").upper() in ACTIVE
+                and (row.get("status", "").upper() != "QUESTIONABLE"
+                     or row.get("position", "").strip().upper() == "QB")]
 
 
 def read_manual_slate(notices):
@@ -132,14 +138,23 @@ def read_manual_slate(notices):
     return events
 
 
-def roster_effect(teams, entries):
+def roster_effect(teams, entries, confirmed_qbs=None):
     adjustment, flags = 0.0, set()
+    confirmed_qbs = confirmed_qbs or set()
     selected = {key(team) for team in teams}
     for row in entries:
         team = key(row.get("team", ""))
         if team not in selected:
             continue
         position = row.get("position", "").strip().upper()
+        questionable = row.get("status", "").strip().upper() == "QUESTIONABLE"
+        if questionable and position == "QB" and (team, key(row.get("player", ""))) in confirmed_qbs:
+            continue
+        if questionable and position == "QB":
+            flags.add("QB_QUESTIONABLE")
+            missed = number(row.get("games_missed_prior"), 0)
+            adjustment += number(row.get("point_adj"), 0) * (0 if missed >= 3 else 1)
+            continue
         if position in {"COACH", "OC", "HC"} or row.get("status", "").upper() == "COACH_OUT":
             flags.add("COACH_OUT")
             adjustment += number(row.get("point_adj"), -1.5)
@@ -239,6 +254,149 @@ def team_models(games, advanced, sp, returning):
     return models
 
 
+def recent_games(game, history, team, now):
+    cutoff = min(now, timestamp(game["start_date"]))
+    candidates = [item for item in history if item.get("completed") and item.get("start_date")
+                  and timestamp(item["start_date"]) <= cutoff - timedelta(hours=6)
+                  and key(team) in {key(item.get("home_team", "")), key(item.get("away_team", ""))}]
+    unique = {str(item["id"]): item for item in candidates}
+    return sorted(unique.values(), key=lambda item: timestamp(item["start_date"]), reverse=True)[:5]
+
+
+def recent_style(team, games, plays):
+    """Aggregate scrimmage plays and red-zone drives across the selected games."""
+    offense, defense = [], []
+    for game in games:
+        game_plays = plays.get(str(game["id"]), [])
+        own = [play for play in game_plays if key(play.get("offense", "")) == key(team)]
+        allowed = [play for play in game_plays if key(play.get("defense", "")) == key(team)]
+        if not own or not allowed:
+            return None
+        offense.extend(own)
+        defense.extend(allowed)
+    if len(games) != 5:
+        return None
+    scrimmage = [p for p in offense if p.get("playType") in PASS_PLAYS | RUSH_PLAYS
+                 and number(p.get("yardsGained")) is not None]
+    passes = [p for p in defense if p.get("playType") in PASS_PLAYS
+              and number(p.get("yardsGained")) is not None]
+    drives = defaultdict(list)
+    for play in offense:
+        if play.get("driveId") is not None:
+            drives[(str(play.get("gameId")), str(play["driveId"]))].append(play)
+    red_zone = [drive for drive in drives.values()
+                if any(number(p.get("yardsToGoal")) is not None and
+                       1 <= number(p.get("yardsToGoal")) <= 20 and
+                       not p.get("playType", "").startswith(("Extra Point", "Two Point"))
+                       for p in drive)]
+    if not scrimmage or not passes or not red_zone:
+        return None
+    touchdowns = sum(any(p.get("playType") in {"Passing Touchdown", "Rushing Touchdown"}
+                         and p.get("scoring") is True for p in drive) for drive in red_zone)
+    return {
+        "explosive": sum(number(p["yardsGained"]) >= 20 for p in scrimmage) / len(scrimmage),
+        "red_zone": touchdowns / len(red_zone),
+        "pass_allowed": sum(number(p["yardsGained"]) >= 20 for p in passes) / len(passes),
+    }
+
+
+def style_adjustment(home, away):
+    if home is None or away is None:
+        return None
+    def matchup(offense, defense):
+        # Heuristic centered at 10% explosives, 60% red-zone TDs and 10% pass explosives allowed.
+        score = ((offense["explosive"] - .10) / .05 +
+                 (offense["red_zone"] - .60) / .20 +
+                 (defense["pass_allowed"] - .10) / .05) / 3
+        return 1.25 * max(-1, min(1, score))
+    return matchup(home, away) + matchup(away, home)
+
+
+def collect_style(model_games, history, api_key, now, notices):
+    selections = {}
+    requests_by_week = set()
+    for game in model_games:
+        for team in (game["home_team"], game["away_team"]):
+            recent = recent_games(game, history, team, now)
+            selections[(str(game["id"]), key(team))] = recent
+            for previous in recent:
+                if previous.get("week") is not None and previous.get("seasonType") in {"regular", "postseason"}:
+                    requests_by_week.add((previous["season"], previous["week"], previous["seasonType"]))
+    plays = defaultdict(dict)
+    for season, week, kind in sorted(requests_by_week):
+        for play in optional_cfbd("/plays", api_key, notices, year=season, week=week,
+                                  seasonType=kind, classification="fbs"):
+            if play.get("gameId") is not None and play.get("id") is not None:
+                plays[str(play["gameId"])][str(play["id"])] = play
+    games_plays = {game_id: list(items.values()) for game_id, items in plays.items()}
+    result = {}
+    for game in model_games:
+        game_id = str(game["id"])
+        metrics = [recent_style(team, selections[(game_id, key(team))], games_plays)
+                   for team in (game["home_team"], game["away_team"])]
+        result[game_id] = style_adjustment(*metrics)
+        if result[game_id] is None:
+            notices.append(f"Recent style adjustment unavailable for {game['away_team']} at "
+                           f"{game['home_team']}: incomplete play-by-play.")
+    return result
+
+
+def confirmed_starting_qbs(game, roster, now, notices):
+    candidates = [row for row in roster if row.get("status", "").strip().upper() == "QUESTIONABLE"
+                  and row.get("position", "").strip().upper() == "QB"
+                  and (row.get("starting_qb") or "").strip().lower() != "no"
+                  and key(row.get("team", "")) in {key(game["home_team"]), key(game["away_team"])}]
+    if not candidates or now >= timestamp(game["start_date"]):
+        return set()
+    label = f"{game['away_team']} at {game['home_team']}"
+    try:
+        date = timestamp(game["start_date"]).astimezone(ET).strftime("%Y%m%d")
+        scoreboard = fetch(ESPN_SITE + "/scoreboard", {"dates": date, "groups": 80, "limit": 1000})
+        matches = []
+        for event in scoreboard.get("events", []):
+            for competition in event.get("competitions", []):
+                competitors = competition.get("competitors", [])
+                by_side = {c.get("homeAway"): c for c in competitors}
+                if (set(by_side) == {"home", "away"} and
+                        all(key(game[f"{side}_team"]) in {
+                            key(by_side[side].get("team", {}).get(field, ""))
+                            for field in ("location", "displayName", "shortDisplayName")}
+                            for side in ("home", "away")) and
+                        abs((timestamp(event["date"]) - timestamp(game["start_date"])).total_seconds()) < 43200 and
+                        competition.get("status", {}).get("type", {}).get("state") == "pre"):
+                    matches.append((event, competition, by_side))
+        if len(matches) != 1:
+            raise ValueError("no unique pregame ESPN match")
+        event, competition, sides = matches[0]
+        confirmed = set()
+        for row in candidates:
+            side = "home" if key(row["team"]) == key(game["home_team"]) else "away"
+            team_id = sides[side]["team"]["id"]
+            url = (f"{ESPN_CORE}/events/{event['id']}/competitions/{competition['id']}"
+                   f"/competitors/{team_id}/roster")
+            data = fetch(url, {})
+            for entry in data.get("entries", []):
+                if (entry.get("active") is not True or entry.get("starter") is not True
+                        or entry.get("didNotPlay") is True or entry.get("valid") is False):
+                    continue
+                player_id = entry.get("playerId")
+                if player_id is None:
+                    continue
+                player = fetch(f"{ESPN_CORE}/athletes/{player_id}", {})
+                if key(player.get("fullName", "")) == key(row.get("player", "")):
+                    confirmed.add((key(row["team"]), key(row["player"])))
+        if datetime.now(timezone.utc) >= timestamp(game["start_date"]):
+            raise ValueError("verification finished after kickoff")
+        if len(confirmed) < len(candidates):
+            notices.append(f"Starting QB status not confirmed for {label}; questionable adjustment retained.")
+        return confirmed
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+        reason = failure_reason(exc)
+        logging.warning("ESPN QB verification unavailable for %s: %s", label, reason)
+        notices.append(f"ESPN QB verification unavailable for {label} ({reason}); questionable adjustment retained.")
+        return set()
+
+
 def market(event, preferred=""):
     """Choose one bookmaker's paired over/under total and its spread."""
     for book in event.get("bookmakers", []):
@@ -302,7 +460,7 @@ def grade(total, home, away):
     return "W" if score > total else "L" if score < total else "P"
 
 
-def update_game(game, row, event, models, roster, now, alternate=None):
+def update_game(game, row, event, models, roster, now, alternate=None, style=None, confirmed_qbs=None):
     kickoff = timestamp(game["start_date"])
     # Existing lines and decisions are immutable once the original kickoff has passed.
     locked = row and (now >= kickoff or now >= timestamp(row["kickoff"])
@@ -317,7 +475,7 @@ def update_game(game, row, event, models, roster, now, alternate=None):
         if total is not None and home in models and away in models:
             opening = number(row.get("open_total")) if row else None
             opening = event.get("manual_open_total", total) if opening is None else opening
-            adjustment, flags = roster_effect([game["home_team"], game["away_team"]], roster)
+            adjustment, flags = roster_effect([game["home_team"], game["away_team"]], roster, confirmed_qbs)
             if "manual_open_total" in event:
                 flags.add("MANUAL")
                 if now >= kickoff:
@@ -330,7 +488,7 @@ def update_game(game, row, event, models, roster, now, alternate=None):
             if wind is not None and wind >= 18:
                 flags.add("HIGH_WIND")
             raw = models[home] + models[away] + adjustment
-            projection = 0.75 * opening + 0.25 * (raw - adjustment) + adjustment
+            projection = 0.75 * opening + 0.25 * (raw - adjustment) + adjustment + (style if style is not None else 0)
             edge = projection - total
             target = total - 3
             buy_down_edge = projection - target
@@ -348,7 +506,8 @@ def update_game(game, row, event, models, roster, now, alternate=None):
                 "buydown_total": target, "buydown_edge": round(buy_down_edge, 2),
                 "alternate_available": ("unknown" if alternate is None else
                                         "yes" if alt_offered else "no"),
-                "roster_adjustment": adjustment, "flags": "|".join(sorted(flags)),
+                "roster_adjustment": adjustment, "style_adjustment": "" if style is None else round(style, 2),
+                "flags": "|".join(sorted(flags)),
                 "tier": selected_tier, "home_score": "", "away_score": "", "result": "",
                 "buydown_result": "", "updated_at": now.isoformat(),
             }
@@ -382,15 +541,16 @@ def report(rows, now, notices):
     if not slate:
         lines.append("No games currently available for the slate.")
     else:
-        lines.extend(["| Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. |",
-                      "|---|---|---:|---:|---:|---:|---|---|---|---:|"])
+        lines.extend(["| Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. | Style adj. |",
+                      "|---|---|---:|---:|---:|---:|---|---|---|---:|---:|"])
         for row in slate:
             kickoff = timestamp(row["kickoff"]).astimezone(ET).strftime("%a %b %d %I:%M %p %Z")
             flags = row.get("flags", "").replace("|", ", ") or "—"
             lines.append(f"| {kickoff} | {row['away_team']} at {row['home_team']} | "
                          f"{row['open_total']} / {row['current_total']} | {row['projection']} | {row['edge']} | "
                          f"{row['buydown_total']} / {row['buydown_edge']} | {row['alternate_available']} | "
-                         f"{row['tier']} | {flags} | {row.get('roster_adjustment', '—')} |")
+                         f"{row['tier']} | {flags} | {row.get('roster_adjustment', '—')} | "
+                         f"{row.get('style_adjustment') if row.get('style_adjustment') not in ('', None) else '—'} |")
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -504,7 +664,7 @@ def main():
                 and game.get("start_date") and not game.get("startTimeTBD")
                 and not game.get("completed")
                 and now < timestamp(game["start_date"]) <= now + timedelta(days=10)]
-    events, models_by_season = [], {}
+    events, models_by_season, styles = [], {}, {}
     if (upcoming or manual_events) and odds_key:
         try:
             events = odds("/odds", odds_key, regions="us", markets="totals,spreads", oddsFormat="american")
@@ -544,6 +704,20 @@ def main():
             sp = optional_cfbd("/ratings/sp", cfbd_key, notices, year=season - 1)
             returning = optional_cfbd("/player/returning", cfbd_key, notices, year=season)
             models_by_season[season] = team_models(current, advanced, sp, returning)
+        history = list(games)
+        prior_seasons = {game["season"] - 1 for game in model_games
+                         if any(len(recent_games(game, history, team, now)) < 5
+                                for team in (game["home_team"], game["away_team"]))}
+        for season in sorted(prior_seasons):
+            for kind in ("regular", "postseason"):
+                previous = optional_cfbd("/games", cfbd_key, notices, year=season,
+                                         seasonType=kind, classification="fbs")
+                for item in previous:
+                    item["start_date"] = item.get("startDate")
+                    item["home_team"] = item.get("homeTeam")
+                    item["away_team"] = item.get("awayTeam")
+                    history.append(item)
+        styles = collect_style(model_games, history, cfbd_key, now, notices)
         venues = optional_cfbd("/venues", cfbd_key, notices)
         add_forecast_wind(model_games, venues, now, notices)
     rosters = {season: read_roster(season) for season in upcoming_seasons | manual_seasons}
@@ -578,7 +752,12 @@ def main():
                     notices.append(f"Alternate totals for {game['away_team']} at "
                                    f"{game['home_team']} returned an empty list.")
                     alternate = None
-        updated = update_game(game, existing, event, models, roster, now, alternate)
+        current_time = datetime.now(timezone.utc)
+        confirmed = (confirmed_starting_qbs(game, roster, current_time, notices)
+                     if event and current_time < timestamp(game["start_date"]) else set())
+        current_time = datetime.now(timezone.utc)
+        updated = update_game(game, existing, event, models, roster, current_time, alternate,
+                              styles.get(game_id), confirmed)
         if updated:
             rows[game_id] = updated
         elif event:

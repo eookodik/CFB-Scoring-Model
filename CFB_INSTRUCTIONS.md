@@ -78,10 +78,32 @@ The model uses available per-game advanced team statistics (PPA, success,
 explosiveness, plays as a pace proxy), not an official opponent-adjusted CFBD
 rating. It sums the two team indices and the roster adjustment for raw total.
 The projection is `0.75 * first observed total + 0.25 * (sum of team indices)
-+ roster adjustment`, so availability changes apply in full after blending.
++ roster adjustment + style adjustment`, so availability and style changes
+apply in full after blending. The raw total remains the baseline team indices
+plus roster adjustment.
 Main edge is projection minus the latest observed total, and the buy-down
 comparison uses `current total - 3`. The buy-down is hypothetical unless the
 same bookmaker offers that exact alternate over; pricing is not evaluated.
+
+The complementary style adjustment uses CFBD play-by-play for each team's last
+five completed games before the earlier of collection and kickoff, including
+the previous season when necessary. Games starting less than six hours before
+that cutoff are excluded. Scrimmage plays are CFBD's rush, pass reception,
+incompletion, interception, sack and rushing/passing touchdown types; the
+explosive rate is the fraction gaining at least 20 yards. Red-zone TD rate is
+the fraction of offensive drives with a play at 1–20 yards to goal that
+produce a rushing or passing touchdown; extra-point and two-point plays do not
+count as entries. Pass-defense leakage is the fraction of opposing pass plays
+gaining at least 20 yards.
+
+For each offense against the opposing defense, compute
+`score = ((explosive_rate - .10)/.05 + (red_zone_TD_rate - .60)/.20 +
+(pass_explosives_allowed - .10)/.05) / 3`; clamp score to [-1, 1] and multiply
+by 1.25. Sum both matchup scores for a maximum adjustment of ±2.5 points.
+These are uncalibrated heuristic thresholds, not a backtested edge. The report
+and log show the adjustment separately; if five games or their play-by-play
+are unavailable, it is omitted and the report notes the missing data. CFBD
+play-by-play requests consume API quota.
 
 ## Roster and guardrails
 
@@ -106,6 +128,18 @@ both the departure and replacement as separate coaching changes. Coaching
 adjustments are not discounted by games missed. The total adjustment is capped
 between -12 and +6. Manually maintain injuries and verified portal departures;
 the model does not infer starter status from the transfer portal.
+
+For a questionable QB, use status `QUESTIONABLE` and enter the desired
+`point_adj`. The adjustment is applied without a blocking flag; an informational
+`QB_QUESTIONABLE` flag is shown. Before applying it, the model checks ESPN's
+game-specific roster during collection. It removes only that questionable
+row's adjustment when a uniquely matched pregame event explicitly lists the
+same named player as both active and a starter. A depth chart or season roster
+alone does not confirm game availability. Unavailable, ambiguous, or incomplete
+ESPN data leave the adjustment in place and generate a notice. Other statuses,
+including confirmed `OUT` and `DOUBTFUL`, are never overridden. Because
+collection runs only twice daily unless manually triggered, trigger it again
+before kickoff for the latest available verification.
 
 The model retrieves venue coordinates and indoor status from CFBD `/venues`
 and uses the nearest hourly Open-Meteo forecast in mph at kickoff (up to 30

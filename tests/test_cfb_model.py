@@ -13,6 +13,179 @@ from scripts import cfb_model as model
 
 
 class ModelTests(unittest.TestCase):
+    def test_recent_style_uses_last_five_completed_games_and_both_sides(self):
+        target = {"id": 99, "start_date": "2026-09-10T20:00:00Z"}
+        history, plays = [], {}
+        for i in range(6):
+            history.append({"id": i, "completed": True, "start_date": f"2026-09-0{i+1}T12:00:00Z",
+                            "home_team": "A", "away_team": "B"})
+            plays[str(i)] = [
+                {"gameId": i, "driveId": "a", "offense": "A", "defense": "B",
+                 "playType": "Pass Reception", "yardsGained": 25, "yardsToGoal": 20},
+                {"gameId": i, "driveId": "a", "offense": "A", "defense": "B",
+                 "playType": "Passing Touchdown", "yardsGained": 10, "yardsToGoal": 10, "scoring": True},
+                {"gameId": i, "driveId": "b", "offense": "B", "defense": "A",
+                 "playType": "Pass Incompletion", "yardsGained": 0, "yardsToGoal": 10},
+            ]
+        now = datetime(2026, 9, 9, tzinfo=timezone.utc)
+        recent = model.recent_games(target, history, "A", now)
+        self.assertEqual([g["id"] for g in recent], [5, 4, 3, 2, 1])
+        a = model.recent_style("A", recent, plays)
+        b = model.recent_style("B", recent, plays)
+        self.assertEqual(a, {"explosive": .5, "red_zone": 1.0, "pass_allowed": 0.0})
+        self.assertEqual(b, {"explosive": 0.0, "red_zone": 0.0, "pass_allowed": .5})
+        self.assertIsNone(model.recent_style("A", recent, {k: v for k, v in plays.items() if k != "5"}))
+        self.assertIsNone(model.style_adjustment(a, None))
+        high = {"explosive": .4, "red_zone": 1, "pass_allowed": .4}
+        low = {"explosive": 0, "red_zone": 0, "pass_allowed": 0}
+        self.assertEqual(model.style_adjustment(high, high), 2.5)
+        self.assertEqual(model.style_adjustment(low, low), -2.5)
+
+    def test_style_collection_fetches_only_selected_weeks_and_reports_missing_plays(self):
+        target = {"id": 99, "season": 2026, "start_date": "2026-09-10T20:00:00Z",
+                  "home_team": "A", "away_team": "B"}
+        history = [{"id": i, "season": 2026, "week": i, "seasonType": "regular", "completed": True,
+                    "start_date": f"2026-09-0{i}T12:00:00Z", "home_team": "A", "away_team": "B"}
+                   for i in range(1, 7)]
+        def plays(path, api_key, **params):
+            i = params["week"]
+            return [{"id": f"{i}-a", "gameId": i, "driveId": "a", "offense": "A", "defense": "B",
+                     "playType": "Passing Touchdown", "yardsGained": 20, "yardsToGoal": 20, "scoring": True},
+                    {"id": f"{i}-b", "gameId": i, "driveId": "b", "offense": "B", "defense": "A",
+                     "playType": "Pass Incompletion", "yardsGained": 0, "yardsToGoal": 10}]
+        now = datetime(2026, 9, 9, tzinfo=timezone.utc)
+        with patch.object(model, "cfbd", side_effect=plays) as fetch:
+            notices = []
+            result = model.collect_style([target], history, "test", now, notices)
+        self.assertIsNotNone(result["99"])
+        self.assertEqual({call.kwargs["week"] for call in fetch.call_args_list}, {2, 3, 4, 5, 6})
+        self.assertEqual(fetch.call_count, 5)
+        self.assertEqual(notices, [])
+        with patch.object(model, "cfbd", return_value=[]):
+            notices = []
+            self.assertIsNone(model.collect_style([target], history, "test", now, notices)["99"])
+            self.assertTrue(any("incomplete play-by-play" in notice for notice in notices))
+
+    def test_extra_point_after_long_touchdown_is_not_red_zone_entry(self):
+        games, plays = [], {}
+        for i in range(5):
+            games.append({"id": i})
+            plays[str(i)] = [
+                {"gameId": i, "driveId": "a", "offense": "A", "defense": "B",
+                 "playType": "Passing Touchdown", "yardsGained": 30, "yardsToGoal": 30, "scoring": True},
+                {"gameId": i, "driveId": "a", "offense": "A", "defense": "B",
+                 "playType": "Extra Point Good", "yardsGained": 0, "yardsToGoal": 3},
+                {"gameId": i, "driveId": "b", "offense": "A", "defense": "B",
+                 "playType": "Rush", "yardsGained": 0, "yardsToGoal": 10},
+                {"gameId": i, "driveId": "c", "offense": "B", "defense": "A",
+                 "playType": "Pass Incompletion", "yardsGained": 0, "yardsToGoal": 40}]
+        self.assertEqual(model.recent_style("A", games, plays)["red_zone"], 0)
+
+    def test_main_applies_style_and_confirmed_qb_to_pregame_projection(self):
+        games = [{"id": i, "season": 2026, "week": i, "seasonType": "regular",
+                  "startDate": f"2026-09-0{i}T12:00:00Z", "homeTeam": "A", "awayTeam": "B",
+                  "completed": True} for i in range(1, 6)]
+        games.append({"id": 99, "season": 2026, "week": 6, "seasonType": "regular",
+                      "startDate": "2026-09-10T20:00:00Z", "homeTeam": "A", "awayTeam": "B",
+                      "completed": False, "venueId": 10})
+        odds_event = {"id": "odds", "home_team": "A", "away_team": "B",
+                      "commence_time": games[-1]["startDate"], "bookmakers": [{"key": "x", "markets": [
+                          {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
+                                                          {"name": "Under", "point": 50}]}]}]}
+        espn_event = {"id": "123", "date": games[-1]["startDate"], "competitions": [{
+            "id": "123", "status": {"type": {"state": "pre"}}, "competitors": [
+                {"homeAway": "home", "team": {"id": "1", "location": "A"}},
+                {"homeAway": "away", "team": {"id": "2", "location": "B"}}]}]}
+        def cfbd(path, api_key, **params):
+            if path == "/games":
+                return [dict(game) for game in games] if params["seasonType"] == "regular" else []
+            if path == "/plays":
+                i = params["week"]
+                return [{"id": f"{i}-{team}", "gameId": i, "driveId": team, "offense": team,
+                         "defense": other, "playType": "Passing Touchdown", "yardsGained": 20,
+                         "yardsToGoal": 20, "scoring": True} for team, other in [("A", "B"), ("B", "A")]]
+            if path == "/ratings/sp":
+                return [{"team": team, "offense": {"rating": 20}, "defense": {"rating": 20}}
+                        for team in ("A", "B")]
+            if path == "/stats/game/advanced":
+                return ([{"gameId": i, "team": team, "opponent": other,
+                          "offense": {"ppa": 0}, "defense": {"ppa": 0}}
+                         for i in range(1, 6) for team, other in [("A", "B"), ("B", "A")]]
+                        if params["seasonType"] == "regular" else [])
+            if path == "/venues":
+                return [{"id": 10, "dome": True}]
+            return []
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 9, 9, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "roster.csv").write_text("year,team,player,position,status,point_adj\n"
+                                             "2026,A,John Smith,QB,QUESTIONABLE,-3\n")
+            with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
+                                ROSTER=path / "roster.csv", MANUAL_SLATE=path / "slate.csv", datetime=Clock), \
+                 patch.dict(os.environ, {"CFBD_API_KEY": "test", "ODDS_API_KEY": "test"}), \
+                 patch.object(model, "cfbd", side_effect=cfbd), \
+                 patch.object(model, "odds", side_effect=lambda url, *a, **k: [odds_event] if url == "/odds" else {}), \
+                 patch.object(model, "fetch", side_effect=[
+                     {"events": [espn_event]}, {"entries": [{"playerId": 10, "active": True, "starter": True}]},
+                     {"fullName": "John Smith"}]):
+                model.main()
+            with (path / "log.csv").open() as file:
+                row = next(csv.DictReader(file))
+            self.assertEqual((row["projection"], row["style_adjustment"], row["roster_adjustment"]),
+                             ("54.0", "2.5", "0.0"))
+            self.assertNotIn("QB_QUESTIONABLE", row["flags"])
+
+    def test_style_applies_after_baseline_and_is_frozen_at_kickoff(self):
+        game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
+                "home_team": "A", "away_team": "B"}
+        event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
+            {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
+                                            {"name": "Under", "point": 50}]}]}]}
+        before = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
+        row = model.update_game(game, None, event, {"a": 28, "b": 28}, [], before, style=2.5)
+        self.assertEqual((row["raw_total"], row["projection"], row["style_adjustment"]), (56, 54, 2.5))
+        locked = model.update_game(game, row, event, {}, [], datetime(2026, 9, 1, 20, tzinfo=timezone.utc),
+                                   style=-2.5)
+        self.assertEqual((locked["projection"], locked["style_adjustment"]), (54, 2.5))
+
+    def test_questionable_qb_only_overridden_by_same_confirmed_active_starter(self):
+        game = {"id": 1, "start_date": "2026-09-05T20:00:00Z", "home_team": "A", "away_team": "B"}
+        roster = [{"team": "A", "player": "John Smith", "position": "QB", "status": "QUESTIONABLE",
+                   "point_adj": "-3"}]
+        event = {"id": "123", "date": game["start_date"], "competitions": [{
+            "id": "123", "status": {"type": {"state": "pre"}}, "competitors": [
+                {"homeAway": "home", "team": {"id": "1", "location": "A"}},
+                {"homeAway": "away", "team": {"id": "2", "location": "B"}}]}]}
+        entry = {"playerId": 10, "active": True, "starter": True}
+        now = datetime(2026, 9, 5, 19, tzinfo=timezone.utc)
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+        def verify(item, player="John Smith"):
+            with patch.object(model, "datetime", Clock), patch.object(model, "fetch", side_effect=[
+                    {"events": [event]}, {"entries": [item]}, {"fullName": player}] if item.get("active")
+                    and item.get("starter") else [{"events": [event]}, {"entries": [item]}]):
+                return model.confirmed_starting_qbs(game, roster, now, [])
+        confirmed = verify(entry)
+        self.assertEqual(confirmed, {("a", "johnsmith")})
+        self.assertEqual(model.roster_effect(["A", "B"], roster, confirmed), (0, set()))
+        for item, name in [(entry, "Other Player"),
+                           ({"playerId": 10, "active": False, "starter": True}, "John Smith"),
+                           ({"playerId": 10, "active": True, "starter": False}, "John Smith")]:
+            self.assertEqual(verify(item, name), set())
+        self.assertEqual(model.roster_effect(["A", "B"], roster), (-3, {"QB_QUESTIONABLE"}))
+        self.assertEqual(model.tier(4, {"QB_QUESTIONABLE"}), "TOP PRIORITY")
+        out = dict(roster[0], status="OUT")
+        self.assertIn("QB_OUT", model.roster_effect(["A"], [out], confirmed)[1])
+        notices = []
+        with patch.object(model, "fetch", side_effect=requests.ConnectionError):
+            self.assertEqual(model.confirmed_starting_qbs(game, roster, now, notices), set())
+        self.assertTrue(any("questionable adjustment retained" in notice for notice in notices))
+
     def test_season_rollover_in_eastern_time(self):
         self.assertEqual(model.season_year(datetime(2027, 8, 1, 3, 59, tzinfo=timezone.utc)), 2026)
         self.assertEqual(model.season_year(datetime(2027, 8, 1, 4, tzinfo=timezone.utc)), 2027)
