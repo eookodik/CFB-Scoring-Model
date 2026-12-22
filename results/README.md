@@ -1,27 +1,25 @@
 # College football totals
 
-Updated: 2026-12-22 10:44 AM EST
+Updated: 2026-12-22 04:23 PM EST
 
 Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **5-0-0**; hypothetical buy-down **5-0-0**.
 
 Open / current are observed or manually supplied lines; they may not be the actual market open/close.
 
 - Forecast wind unavailable for Buffalo at North Texas: kickoff has passed.
-- Forecast wind unavailable for Delaware at Miami (OH): venue coordinates missing or invalid.
 
 | Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. | Style adj. |
 |---|---|---:|---:|---:|---:|---|---|---|---:|---:|
 | Tue Dec 15 09:00 PM EST | Buffalo at North Texas | 57.5 / 56.5 | 58.16 | 1.66 | 53.5 / 4.66 | unknown | LEAN | GAME_LOCK, MANUAL, PORTAL_REVIEW, RETROSPECTIVE | 0.0 | — |
-| Mon Dec 21 02:30 PM EST | Western Michigan at Texas State | 55.5 / 58.5 | 56.0 | -2.5 | 55.5 / 0.5 | yes | PASS | COACH_OUT, GAME_LOCK | -1.5 | -0.05 |
-| Tue Dec 22 01:30 PM EST | Delaware at Miami (OH) | 55.5 / 57.5 | 56.89 | -0.61 | 54.5 / 2.39 | yes | PASS | — | 0.0 | -0.4 |
-| Tue Dec 22 05:00 PM EST | Toledo at Georgia Southern | 54.5 / 51.5 | 54.32 | 2.82 | 48.5 / 5.82 | yes | PASS | ANTI_STEAM | 0.0 | -0.78 |
-| Tue Dec 22 08:30 PM EST | Arizona State at Washington | 50.5 / 48.5 | 51.8 | 3.3 | 45.5 / 6.3 | yes | PASS | ANTI_STEAM | 0.0 | -0.88 |
+| Tue Dec 22 01:30 PM EST | Delaware at Miami (OH) | 55.5 / 57.5 | 56.89 | -0.61 | 54.5 / 2.39 | yes | PASS | GAME_LOCK | 0.0 | -0.4 |
+| Tue Dec 22 05:00 PM EST | Toledo at Georgia Southern | 54.5 / 50.5 | 54.32 | 3.82 | 47.5 / 6.82 | yes | PASS | ANTI_STEAM | 0.0 | -0.78 |
+| Tue Dec 22 08:30 PM EST | Arizona State at Washington | 50.5 / 47.5 | 51.8 | 4.3 | 44.5 / 7.3 | yes | PASS | ANTI_STEAM | 0.0 | -0.88 |
 | Wed Dec 23 02:00 PM EST | Louisiana at Jacksonville State | 50.5 / 48.5 | 52.33 | 3.83 | 45.5 / 6.83 | yes | PASS | ANTI_STEAM | 0.0 | -0.37 |
 | Wed Dec 23 05:30 PM EST | UTSA at Air Force | 53.5 / 54.5 | 53.03 | -1.47 | 51.5 / 1.53 | yes | PASS | COACH_OUT | -1.5 | -0.62 |
 | Wed Dec 23 07:30 PM EST | Stanford at Oregon State | 65.5 / 64.5 | 66.32 | 1.82 | 61.5 / 4.82 | yes | TOP PRIORITY | BUY-DOWN | 0.0 | 0.64 |
 | Wed Dec 23 09:00 PM EST | Liberty at New Mexico | 44.5 / 44.5 | 46.56 | 2.06 | 41.5 / 5.06 | yes | TOP PRIORITY | BUY-DOWN, COACH_OUT | -1.5 | -0.32 |
-| Thu Dec 24 02:30 PM EST | Wyoming at Tulane | 45.5 / 46.5 | 48.01 | 1.51 | 43.5 / 4.51 | no | LEAN | — | 0.0 | -0.95 |
-| Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 50.5 | 52.5 | 2.0 | 47.5 / 5.0 | no | LEAN | — | 0.0 | -0.62 |
+| Thu Dec 24 02:30 PM EST | Wyoming at Tulane | 45.5 / 46.5 | 48.01 | 1.51 | 43.5 / 4.51 | yes | TOP PRIORITY | BUY-DOWN | 0.0 | -0.95 |
+| Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 50.5 | 52.5 | 2.0 | 47.5 / 5.0 | yes | TOP PRIORITY | BUY-DOWN | 0.0 | -0.62 |
 | Sat Dec 26 12:00 PM EST | Virginia at Northwestern | 42.5 / 43.5 | 45.87 | 2.37 | 40.5 / 5.37 | no | LEAN | — | 0.0 | -1.22 |
 | Sat Dec 26 02:00 PM EST | James Madison at Pittsburgh | 51.5 / 51.5 | 51.99 | 0.49 | 48.5 / 3.49 | no | PASS | — | 0.0 | -0.9 |
 | Sat Dec 26 03:30 PM EST | Illinois at North Carolina | 47.5 / 47.5 | 44.53 | -2.97 | 44.5 / 0.03 | no | PASS | QB_OUT, STARTER_OUT | -6.0 | -0.55 |
@@ -39,3 +37,5 @@ Open / current are observed or manually supplied lines; they may not be the actu
 | Thu Dec 31 02:00 PM EST | SMU at UCLA | 48.5 / 48.5 | 49.74 | 1.24 | 45.5 / 4.24 | no | PASS | — | 0.0 | -1.29 |
 | Thu Dec 31 03:45 PM EST | USC at Ole Miss | 61.5 / 62.5 | 61.23 | -1.27 | 59.5 / 1.73 | no | PASS | — | 0.0 | -1.01 |
 | Thu Dec 31 07:30 PM EST | Baylor at Missouri | 41.5 / 41.5 | 33.37 | -8.13 | 38.5 / -5.13 | no | PASS | QB_OUT, STARTER_OUT | -12.0 | -0.7 |
+| Fri Jan 01 12:00 PM EST | Iowa at Notre Dame | 43.5 / 43.5 | 46.69 | 3.19 | 40.5 / 6.19 | no | STRONG LEAN | — | 0.0 | -0.49 |
+| Fri Jan 01 04:00 PM EST | BYU at Georgia | 49.5 / 49.5 | 52.96 | 3.46 | 46.5 / 6.46 | no | STRONG LEAN | STARTER_OUT | 1.25 | -0.81 |
