@@ -8,10 +8,20 @@ calibrated or backtested. No money or odds prices are tracked.
 Create repository Actions secrets `CFBD_API_KEY` and `ODDS_API_KEY` from
 [CollegeFootballData](https://collegefootballdata.com/) and
 [The Odds API](https://the-odds-api.com/). Enable Actions write permissions.
-`collect.yml` runs daily at 10 AM and 4 PM America/New_York (including DST),
+`collect.yml` runs daily at 10:13 AM and 4:13 PM America/New_York (including DST),
 and can be run manually with `workflow_dispatch`. Scheduled workflows run on
 the default branch; the manual run writes to the selected branch. The Odds API
 charges quota for both main markets and per-event alternate markets.
+
+After successful publication on `main`, collection dispatches `model-updated`
+to `eookodik/Cross-Sport-Parlay-Builder`, even when the report did not change.
+Configure the `GH_PAT` Actions secret with access to that repository and
+permission to dispatch workflows (fine-grained token: Contents read and write).
+The automatically generated `GITHUB_TOKEN` is normally limited to this
+repository; if no cross-repository token is available, dispatch failure is
+reported as a warning. A configured `GH_PAT` that fails causes the step to fail.
+Manual runs on other branches do not dispatch. GitHub may delay or drop
+scheduled runs, even at off-peak minutes.
 
 Locally: `pip install -r requirements.txt`, export both keys, and run
 `python scripts/cfb_model.py`. `THE_ODDS_API_KEY` is also accepted locally as a
