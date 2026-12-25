@@ -1,8 +1,8 @@
 # College football totals
 
-Updated: 2026-12-24 08:19 PM EST
+Updated: 2026-12-25 03:35 PM EST
 
-Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **8-0-0**; hypothetical buy-down **8-0-0**.
+Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **9-0-0**; hypothetical buy-down **9-0-0**.
 
 Open / current are observed or manually supplied lines; they may not be the actual market open/close.
 
@@ -11,24 +11,22 @@ Open / current are observed or manually supplied lines; they may not be the actu
 | Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. | Style adj. |
 |---|---|---:|---:|---:|---:|---|---|---|---:|---:|
 | Tue Dec 15 09:00 PM EST | Buffalo at North Texas | 57.5 / 56.5 | 58.16 | 1.66 | 53.5 / 4.66 | unknown | LEAN | GAME_LOCK, MANUAL, PORTAL_REVIEW, RETROSPECTIVE | 0.0 | — |
-| Wed Dec 23 09:00 PM EST | Liberty at New Mexico | 44.5 / 45.5 | 46.56 | 1.06 | 42.5 / 4.06 | yes | STRONG LEAN | BUY-DOWN, COACH_OUT, GAME_LOCK | -1.5 | -0.32 |
-| Thu Dec 24 02:30 PM EST | Wyoming at Tulane | 45.5 / 46.5 | 48.01 | 1.51 | 43.5 / 4.51 | yes | TOP PRIORITY | BUY-DOWN, GAME_LOCK | 0.0 | -0.95 |
 | Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 51.5 | 52.5 | 1.0 | 48.5 / 4.0 | yes | STRONG LEAN | BUY-DOWN, GAME_LOCK | 0.0 | -0.62 |
 | Sat Dec 26 12:00 PM EST | Virginia at Northwestern | 42.5 / 42.5 | 45.87 | 3.37 | 39.5 / 6.37 | yes | TOP PRIORITY | BUY-DOWN | 0.0 | -1.22 |
-| Sat Dec 26 02:00 PM EST | James Madison at Pittsburgh | 51.5 / 51.5 | 51.99 | 0.49 | 48.5 / 3.49 | yes | PASS | — | 0.0 | -0.9 |
+| Sat Dec 26 02:00 PM EST | James Madison at Pittsburgh | 51.5 / 50.5 | 51.99 | 1.49 | 47.5 / 4.49 | yes | STRONG LEAN | BUY-DOWN | 0.0 | -0.9 |
 | Sat Dec 26 03:30 PM EST | Illinois at North Carolina | 47.5 / 47.5 | 44.53 | -2.97 | 44.5 / 0.03 | yes | PASS | QB_OUT, STARTER_OUT | -6.0 | -0.55 |
-| Sat Dec 26 05:30 PM EST | Marshall at Central Michigan | 48.5 / 45.5 | 50.22 | 4.72 | 42.5 / 7.72 | yes | PASS | ANTI_STEAM | 0.0 | -1.12 |
+| Sat Dec 26 05:30 PM EST | Marshall at Central Michigan | 48.5 / 44.5 | 50.22 | 5.72 | 41.5 / 8.72 | yes | PASS | ANTI_STEAM | 0.0 | -1.12 |
 | Sat Dec 26 07:30 PM EST | Minnesota at UCF | 41.5 / 41.5 | 39.18 | -2.32 | 38.5 / 0.68 | yes | PASS | QB_OUT, STARTER_OUT | -6.0 | -0.46 |
-| Mon Dec 28 02:00 PM EST | Army at Virginia Tech | 49.5 / 48.5 | 52.49 | 3.99 | 45.5 / 6.99 | no | TOP PRIORITY | — | 0.0 | -0.27 |
+| Mon Dec 28 02:00 PM EST | Army at Virginia Tech | 49.5 / 48.5 | 52.49 | 3.99 | 45.5 / 6.99 | no | PASS | HIGH_WIND | 0.0 | -0.27 |
 | Mon Dec 28 05:00 PM EST | Duke at Arizona | 51.5 / 51.5 | 52.59 | 1.09 | 48.5 / 4.09 | no | PASS | — | 0.0 | -0.79 |
 | Tue Dec 29 02:00 PM EST | East Carolina at South Carolina | 46.5 / 47.5 | 46.65 | -0.85 | 44.5 / 2.15 | no | PASS | STARTER_OUT | -1.0 | -1.66 |
 | Tue Dec 29 05:30 PM EST | Oklahoma State at Clemson | 51.5 / 51.5 | 47.91 | -3.59 | 48.5 / -0.59 | no | PASS | QB_OUT, STARTER_OUT | -5.5 | -0.16 |
-| Tue Dec 29 09:00 PM EST | Houston at Oregon | 56.5 / 56.5 | 57.63 | 1.13 | 53.5 / 4.13 | no | PASS | — | 0.0 | -0.75 |
+| Tue Dec 29 09:00 PM EST | Houston at Oregon | 56.5 / 57.5 | 57.63 | 0.13 | 54.5 / 3.13 | no | PASS | — | 0.0 | -0.75 |
 | Wed Dec 30 11:30 AM EST | Louisville at Auburn | 49.5 / 49.5 | 45.17 | -4.33 | 46.5 / -1.33 | no | PASS | QB_OUT, STARTER_OUT | -6.0 | -1.03 |
 | Wed Dec 30 03:00 PM EST | Penn State at Kentucky | 44.5 / 45.5 | 47.91 | 2.41 | 42.5 / 5.41 | no | LEAN | — | 0.0 | -0.71 |
 | Wed Dec 30 07:30 PM EST | Miami at Utah | 59.5 / 59.5 | 60.33 | 0.83 | 56.5 / 3.83 | yes | STRONG LEAN | BUY-DOWN | 0.0 | -0.46 |
 | Thu Dec 31 12:00 PM EST | Florida at Nebraska | 47.5 / 47.5 | 49.14 | 1.64 | 44.5 / 4.64 | no | LEAN | — | 0.0 | -1.27 |
-| Thu Dec 31 02:00 PM EST | SMU at UCLA | 48.5 / 48.5 | 49.74 | 1.24 | 45.5 / 4.24 | no | PASS | — | 0.0 | -1.29 |
+| Thu Dec 31 02:00 PM EST | SMU at UCLA | 48.5 / 48.5 | 49.73 | 1.23 | 45.5 / 4.23 | no | PASS | — | 0.0 | -1.29 |
 | Thu Dec 31 03:45 PM EST | USC at Ole Miss | 61.5 / 62.5 | 61.23 | -1.27 | 59.5 / 1.73 | no | PASS | — | 0.0 | -1.01 |
 | Thu Dec 31 07:30 PM EST | Baylor at Missouri | 41.5 / 42.5 | 33.37 | -9.13 | 39.5 / -6.13 | no | PASS | QB_OUT, STARTER_OUT | -12.0 | -0.7 |
 | Fri Jan 01 12:00 PM EST | Iowa at Notre Dame | 43.5 / 43.5 | 46.69 | 3.19 | 40.5 / 6.19 | no | STRONG LEAN | — | 0.0 | -0.49 |
