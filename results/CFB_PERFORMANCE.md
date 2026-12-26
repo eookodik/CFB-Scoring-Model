@@ -1,6 +1,6 @@
 # College football performance
 
-As of 2026-12-25 02:26 PM EST. Paper picks only; win % excludes pushes. Unmatched, unfinished, and retrospective games are excluded.
+As of 2026-12-26 01:19 PM EST. Paper picks only; win % excludes pushes. Unmatched, unfinished, and retrospective games are excluded.
 
 ## Most Recent Bowl/Weekend Slate
 
@@ -22,13 +22,13 @@ Monday–Sunday slate containing the latest graded game: 2026-12-21 to 2026-12-2
 
 ## Last 7 Days
 
-2026-12-19 through 2026-12-25 (ET).
+2026-12-20 through 2026-12-26 (ET).
 
 | Tier | W-L-P | Win % |
 |---|---:|---:|
-| TOP PRIORITY | 3-0-0 | 100.0% |
+| TOP PRIORITY | 2-0-0 | 100.0% |
 | PLAY | 0-0-0 | — |
-| STRONG LEAN | 4-0-0 | 100.0% |
+| STRONG LEAN | 2-0-0 | 100.0% |
 | LEAN | 0-0-0 | — |
 
 ## Season-to-Date
@@ -42,6 +42,6 @@ Since 2026-08-01 (ET).
 | STRONG LEAN | 5-0-0 | 100.0% |
 | LEAN | 0-0-0 | — |
 
-Pending or unmatched season picks through today: 0.
-Upcoming picks: 11.
+Pending or unmatched season picks through today: 2.
+Upcoming picks: 8.
 History is limited to snapshots committed to this repository; a latest pre-kickoff PASS cancels an earlier pick.
