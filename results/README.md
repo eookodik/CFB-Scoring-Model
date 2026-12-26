@@ -1,6 +1,6 @@
 # College football totals
 
-Updated: 2026-12-25 03:35 PM EST
+Updated: 2026-12-25 08:10 PM EST
 
 Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **9-0-0**; hypothetical buy-down **9-0-0**.
 
@@ -11,7 +11,6 @@ Open / current are observed or manually supplied lines; they may not be the actu
 | Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. | Style adj. |
 |---|---|---:|---:|---:|---:|---|---|---|---:|---:|
 | Tue Dec 15 09:00 PM EST | Buffalo at North Texas | 57.5 / 56.5 | 58.16 | 1.66 | 53.5 / 4.66 | unknown | LEAN | GAME_LOCK, MANUAL, PORTAL_REVIEW, RETROSPECTIVE | 0.0 | — |
-| Thu Dec 24 07:00 PM EST | San Diego State at UNLV | 51.5 / 51.5 | 52.5 | 1.0 | 48.5 / 4.0 | yes | STRONG LEAN | BUY-DOWN, GAME_LOCK | 0.0 | -0.62 |
 | Sat Dec 26 12:00 PM EST | Virginia at Northwestern | 42.5 / 42.5 | 45.87 | 3.37 | 39.5 / 6.37 | yes | TOP PRIORITY | BUY-DOWN | 0.0 | -1.22 |
 | Sat Dec 26 02:00 PM EST | James Madison at Pittsburgh | 51.5 / 50.5 | 51.99 | 1.49 | 47.5 / 4.49 | yes | STRONG LEAN | BUY-DOWN | 0.0 | -0.9 |
 | Sat Dec 26 03:30 PM EST | Illinois at North Carolina | 47.5 / 47.5 | 44.53 | -2.97 | 44.5 / 0.03 | yes | PASS | QB_OUT, STARTER_OUT | -6.0 | -0.55 |
@@ -34,5 +33,5 @@ Open / current are observed or manually supplied lines; they may not be the actu
 | Fri Jan 01 08:00 PM EST | Texas at Wake Forest | 51.5 / 50.5 | 53.19 | 2.69 | 47.5 / 5.69 | no | STRONG LEAN | — | 0.0 | -0.23 |
 | Sat Jan 02 12:00 PM EST | Oklahoma at Wisconsin | 37.5 / 37.5 | 40.89 | 3.39 | 34.5 / 6.39 | no | STRONG LEAN | — | 0.0 | -0.98 |
 | Sat Jan 02 03:30 PM EST | Memphis at Louisiana Tech | 55.5 / 55.5 | 57.55 | 2.05 | 52.5 / 5.05 | no | LEAN | — | 0.0 | 0.32 |
-| Sat Jan 02 04:30 PM EST | Ohio at North Dakota State | 44.5 / 44.5 | 47.06 | 2.56 | 41.5 / 5.56 | no | STRONG LEAN | — | 0.0 | -0.87 |
+| Sat Jan 02 04:30 PM EST | Ohio at North Dakota State | 44.5 / 44.5 | 47.06 | 2.56 | 41.5 / 5.56 | no | PASS | HIGH_WIND | 0.0 | -0.87 |
 | Sat Jan 02 07:30 PM EST | Iowa State at LSU | 52.5 / 52.5 | 53.26 | 0.76 | 49.5 / 3.76 | no | PASS | — | 0.0 | -1.13 |
