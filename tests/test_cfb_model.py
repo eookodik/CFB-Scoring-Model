@@ -134,8 +134,9 @@ class ModelTests(unittest.TestCase):
                 model.main()
             with (path / "log.csv").open() as file:
                 row = next(csv.DictReader(file))
-            self.assertEqual((row["projection"], row["style_adjustment"], row["roster_adjustment"]),
-                             ("54.0", "2.5", "0.0"))
+            self.assertEqual((row["projection"], row["style_adjustment"], row["roster_adjustment"],
+                              row["chunk_adjustment"]), ("58.0", "2.5", "0.0", "4.0"))
+            self.assertIn("[BOOST:", row["reason_tags"])
             self.assertNotIn("QB_QUESTIONABLE", row["flags"])
 
     def test_style_applies_after_baseline_and_is_frozen_at_kickoff(self):
@@ -185,6 +186,61 @@ class ModelTests(unittest.TestCase):
         with patch.object(model, "fetch", side_effect=requests.ConnectionError):
             self.assertEqual(model.confirmed_starting_qbs(game, roster, now, notices), set())
         self.assertTrue(any("questionable adjustment retained" in notice for notice in notices))
+
+    def test_replacement_qb_requires_starts_attempts_and_td_int_ratio(self):
+        good = {"repl_games_started": "6", "repl_pass_attempts": "120", "repl_td_int_ratio": "1.2"}
+        self.assertTrue(model.replacement_qb_verified(good))
+        for field, bad in (("repl_games_started", "5"), ("repl_pass_attempts", "119"),
+                           ("repl_td_int_ratio", "1.1")):
+            self.assertFalse(model.replacement_qb_verified({**good, field: bad}))
+        self.assertFalse(model.replacement_qb_verified({}))
+        row = {"team": "A", "player": "Q", "position": "QB", "status": "OUT", "point_adj": "-6"}
+        self.assertIn("QB_OUT", model.roster_effect(["A"], [row])[1])
+        flags = model.roster_effect(["A"], [{**row, **good}])[1]
+        self.assertNotIn("QB_OUT", flags)
+
+    def test_grinder_blocks_and_thresholds(self):
+        slow = {"ppg_allowed_season": 20, "plays_pg": 65, "explosive": .09}
+        fast = {"ppg_allowed_season": 30, "plays_pg": 70, "explosive": .15, "success": .5}
+        self.assertIn("Slow Grinder", model.grinder_tag(slow, slow, -3, set()))
+        self.assertIsNone(model.grinder_tag(fast, fast, -3, set()))
+        paced = {"ppg_allowed_season": 30, "plays_pg": 65, "explosive": .10}
+        self.assertIn("plays/min", model.grinder_tag(paced, paced, None, set()))
+        trap = {**fast, "success": .37}
+        self.assertIn("run-out", model.grinder_tag(fast, trap, -14, set()))
+        self.assertIsNone(model.grinder_tag(fast, trap, -13.5, set()))
+        self.assertIn("run-out", model.grinder_tag(fast, fast, -14, {"away"}))
+
+    def test_chunk_boost_and_matchup_filters(self):
+        offense = {"explosive": .15, "ypa": 8.5, "ppg_allowed_season": 30}
+        weak = {"explosive": .12, "ypa": 6.0, "ypa_allowed_l4": 8.5, "ppg_allowed_season": 30,
+                "plays_pg": 75}
+        self.assertEqual(model.chunk_boost(offense, weak, 0, True, -7), 3.25)
+        self.assertEqual(model.chunk_boost(offense, weak, 2, True, -7), 4.0)
+        self.assertEqual(model.chunk_boost(offense, weak, 0, False, -7), 0)
+        self.assertEqual(model.chunk_boost(offense, weak, 0, True, -17.5), 0)
+        game = {"home_team": "A", "away_team": "B"}
+        # A ~14.6 point underdog is allowed only because the favorite's chunk boost overrides the floor.
+        boost, _, tags, blocks, _ = model.matchup_filters(
+            game, -10, 36, {"home": offense, "away": weak}, [], None)
+        self.assertTrue(boost and not blocks)
+        _, _, _, blocks, _ = model.matchup_filters(
+            game, -10, 36, {"home": weak, "away": weak}, [], None)
+        self.assertEqual([b[0] for b in blocks], ["BLOCKED_TWO_SIDED"])
+
+    def test_unproven_backup_blocked_unless_opponent_boosted(self):
+        game = {"home_team": "A", "away_team": "B"}
+        out = [{"team": "B", "player": "Q", "position": "QB", "status": "OUT", "point_adj": "-6"}]
+        offense = {"explosive": .15, "ypa": 8.5, "ppg_allowed_season": 30, "def_rank": 80}
+        plain = {"explosive": .12, "ypa": 6.0, "ppg_allowed_season": 30, "def_rank": 80}
+        _, _, _, blocks, _ = model.matchup_filters(game, -3, 56, {"home": plain, "away": plain}, out, None)
+        self.assertIn("BLOCKED_UNPROVEN_QB", [b[0] for b in blocks])
+        leaky = {**plain, "ypa_allowed_l4": 8.5}
+        _, _, _, blocks, _ = model.matchup_filters(game, -3, 56, {"home": offense, "away": leaky}, out, None)
+        self.assertEqual(blocks, [])
+        top = {**offense, "def_rank": 10}
+        _, _, _, blocks, _ = model.matchup_filters(game, -3, 56, {"home": top, "away": leaky}, out, None)
+        self.assertIn("BLOCKED_UNPROVEN_QB", [b[0] for b in blocks])
 
     def test_season_rollover_in_eastern_time(self):
         self.assertEqual(model.season_year(datetime(2027, 8, 1, 3, 59, tzinfo=timezone.utc)), 2026)

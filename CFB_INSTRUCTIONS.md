@@ -209,3 +209,22 @@ Its 12:35 and 13:35 UTC schedules cover daylight and standard time; the
 schedule for the other offset exits without grading. It needs no API keys and commits the
 ledger and report to the checked-out branch. GitHub scheduled runs can be
 delayed; Actions must be enabled with contents-write permission.
+
+## Matchup script filters
+
+Live picks apply these before tiering; the live run has no backtest dependency, and
+profile/filter failures are logged and skipped so `results/README.md` is always written.
+
+- `BLOCKED_GRINDER`: both defenses <= 22.5 PPG (season or last 5) or <= 0.75 takeaways/game;
+  combined pace < 2.20 plays/min with average explosive rate < 11.0%; or spread >= 14 with an
+  underdog success rate < 38% / unqualified backup QB.
+- `BLOCKED_UNPROVEN_QB`: a QB who is out/opted out/transferred needs a replacement with
+  `repl_games_started >= 6`, `repl_pass_attempts >= 120` and `repl_td_int_ratio >= 1.20`
+  (or `repl_tds`/`repl_ints`) in `data/roster_adjustments.csv`; otherwise the game is blocked
+  unless the opponent earns an explosive-offense boost and is not a top-25 scoring defense.
+- `BLOCKED_TWO_SIDED`: a team projects below 17.5 points (14.0 is the floor when a chunk boost applies).
+- `CHUNK_BOOST`: explosive rate >= 14.5% or >= 8.2 YPA vs a defense missing >= 2 DBs (roster
+  rows with DB/CB/S/FS/SS positions) or allowing >= 8.0 YPA over 4 games adds +2.5 to +4.0,
+  requires a verified QB and spread < 17.5.
+
+Tags appear beside the flags in the report. "Defenses allow <= 0.75 turnovers" is read as takeaways.

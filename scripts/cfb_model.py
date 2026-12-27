@@ -22,11 +22,15 @@ ET = pytz.timezone("America/New_York")
 COLUMNS = [
     "game_id", "year", "kickoff", "home_team", "away_team", "open_total",
     "current_total", "close_total", "bookmaker", "spread", "raw_total", "projection", "edge",
-    "buydown_total", "buydown_edge", "alternate_available", "roster_adjustment", "style_adjustment",
-    "flags", "tier", "home_score", "away_score", "result", "buydown_result",
+    "buydown_total", "buydown_edge", "alternate_available", "roster_adjustment", "style_adjustment", "chunk_adjustment",
+    "flags", "reason_tags", "tier", "home_score", "away_score", "result", "buydown_result",
     "updated_at",
 ]
-BLOCKING = {"QB_OUT", "ANTI_STEAM", "BLOWOUT", "HIGH_WIND", "GAME_LOCK"}
+BLOCKING = {"QB_OUT", "ANTI_STEAM", "BLOWOUT", "HIGH_WIND", "GAME_LOCK",
+            "BLOCKED_GRINDER", "BLOCKED_UNPROVEN_QB", "BLOCKED_TWO_SIDED"}
+DB_POSITIONS = {"DB", "CB", "S", "FS", "SS", "SAF", "NB", "NICKEL"}
+MIN_STARTS, MIN_ATTEMPTS, MIN_TD_INT = 6, 120, 1.20
+TURNOVER_PLAYS = ("interception", "fumble recovery (opponent)")
 ACTIVE = {"OUT", "OPT_OUT", "TRANSFER", "PORTAL", "INJURY", "DOUBTFUL", "COACH_OUT", "QUESTIONABLE"}
 PASS_PLAYS = {"Pass Reception", "Pass Incompletion", "Pass Interception", "Passing Touchdown", "Sack"}
 RUSH_PLAYS = {"Rush", "Rushing Touchdown"}
@@ -138,6 +142,19 @@ def read_manual_slate(notices):
     return events
 
 
+def replacement_qb_verified(row):
+    """A replacement is a starter only with true starts, volume and a clean TD/INT ratio."""
+    starts = number(row.get("repl_games_started"))
+    attempts = number(row.get("repl_pass_attempts"))
+    ratio = number(row.get("repl_td_int_ratio"))
+    if ratio is None:
+        tds, ints = number(row.get("repl_tds")), number(row.get("repl_ints"))
+        if tds is not None and ints is not None:
+            ratio = math.inf if ints == 0 and tds > 0 else (tds / ints if ints else None)
+    return (starts is not None and starts >= MIN_STARTS and attempts is not None
+            and attempts >= MIN_ATTEMPTS and ratio is not None and ratio >= MIN_TD_INT)
+
+
 def roster_effect(teams, entries, confirmed_qbs=None):
     adjustment, flags = 0.0, set()
     confirmed_qbs = confirmed_qbs or set()
@@ -165,7 +182,7 @@ def roster_effect(teams, entries, confirmed_qbs=None):
                 if starting not in {"", "yes", "no"}:
                     raise ValueError(f"Invalid starting_qb value for {row.get('player', 'QB')}: {starting}")
                 if starting != "no":
-                    flags.add("QB_OUT")
+                    flags.add("QB_REPLACEMENT_VERIFIED" if replacement_qb_verified(row) else "QB_OUT")
             points = number(row.get("point_adj"), 0)
             missed = number(row.get("games_missed_prior"), 0)
             adjustment += points * (0 if missed >= 3 else 1)
@@ -312,7 +329,158 @@ def style_adjustment(home, away):
     return matchup(home, away) + matchup(away, home)
 
 
-def collect_style(model_games, history, api_key, now, notices):
+def _points(game, side):
+    return number(game.get(f"{side}_points", game.get(f"{side}Points")))
+
+
+def _allowed(team, game):
+    home = key(game.get("home_team") or game.get("homeTeam") or "") == key(team)
+    return _points(game, "away" if home else "home")
+
+
+def _mean(values):
+    values = [v for v in values if v is not None]
+    return sum(values) / len(values) if values else None
+
+
+def scoring_defense_ranks(history, season):
+    allowed = defaultdict(list)
+    for game in history:
+        if game.get("season") != season or not game.get("completed"):
+            continue
+        for side, other in (("home_team", "away_team"), ("away_team", "home_team")):
+            team = game.get(side) or game.get(side.replace("_t", "T"))
+            if team:
+                allowed[key(team)].append(_allowed(team, game))
+    averages = {t: _mean(v) for t, v in allowed.items() if _mean(v) is not None}
+    return {t: i + 1 for i, t in enumerate(sorted(averages, key=averages.get))}
+
+
+def recent_profile(team, games, plays, history, advanced=(), ranks=None):
+    """Tolerant per-team scripting metrics; any unavailable metric stays None."""
+    offense, defense, used = [], [], []
+    for game in games:
+        game_plays = plays.get(str(game["id"]), [])
+        own = [p for p in game_plays if key(p.get("offense", "")) == key(team)]
+        allowed = [p for p in game_plays if key(p.get("defense", "")) == key(team)]
+        if own and allowed:
+            offense.extend(own)
+            defense.extend(allowed)
+            used.append(game)
+    profile = {"ppg_allowed_season": None, "ppg_allowed_l5": _mean([_allowed(team, g) for g in games]),
+               "takeaways_pg": None, "plays_pg": None, "explosive": None, "ypa": None,
+               "ypa_allowed_l4": None, "success": None, "def_rank": (ranks or {}).get(key(team))}
+    season = games[0].get("season") if games else None
+    season_games = [g for g in history if g.get("season") == season and g.get("completed")
+                    and key(team) in {key(g.get("home_team") or ""), key(g.get("away_team") or "")}]
+    profile["ppg_allowed_season"] = _mean([_allowed(team, g) for g in season_games])
+    ids = {str(g["id"]) for g in games}
+    profile["success"] = _mean([number(a.get("offense", {}).get("successRate")) for a in advanced
+                                if key(a.get("team", "")) == key(team) and str(a.get("gameId")) in ids])
+    if used:
+        scrimmage = [p for p in offense if p.get("playType") in PASS_PLAYS | RUSH_PLAYS
+                     and number(p.get("yardsGained")) is not None]
+        profile["plays_pg"] = len(scrimmage) / len(used) if scrimmage else None
+        if scrimmage:
+            big = sum(number(p["yardsGained"]) >= (20 if p["playType"] in PASS_PLAYS else 10)
+                      for p in scrimmage)
+            profile["explosive"] = big / len(scrimmage)
+        attempts = [p for p in offense if p.get("playType") in PASS_PLAYS - {"Sack"}
+                    and number(p.get("yardsGained")) is not None]
+        if attempts:
+            profile["ypa"] = sum(number(p["yardsGained"]) for p in attempts) / len(attempts)
+        recent_ids = {str(g["id"]) for g in used[:4]}
+        allowed_passes = [p for p in defense if str(p.get("gameId")) in recent_ids
+                          and p.get("playType") in PASS_PLAYS - {"Sack"}
+                          and number(p.get("yardsGained")) is not None]
+        if allowed_passes and len(used) >= 4:
+            profile["ypa_allowed_l4"] = (sum(number(p["yardsGained"]) for p in allowed_passes)
+                                         / len(allowed_passes))
+        profile["takeaways_pg"] = sum(
+            any(t in str(p.get("playType", "")).lower() for t in TURNOVER_PLAYS)
+            for p in defense) / len(used)
+    return profile
+
+
+def missing_dbs(team, entries):
+    return sum(key(row.get("team", "")) == key(team)
+               and row.get("position", "").strip().upper() in DB_POSITIONS
+               for row in entries)
+
+
+def chunk_boost(offense, defense, dbs_out, qb_ok, spread):
+    """Explosive offense vs depleted secondary: +2.5 to +4.0 points, else 0."""
+    if not qb_ok or (spread is not None and abs(spread) >= 17.5):
+        return 0.0
+    explosive = (offense.get("explosive") or 0) >= .145
+    passing = (offense.get("ypa") or 0) >= 8.2
+    thin = dbs_out >= 2
+    leaky = (defense.get("ypa_allowed_l4") or 0) >= 8.0
+    if not ((explosive or passing) and (thin or leaky)):
+        return 0.0
+    signals = explosive + passing + thin + leaky
+    return min(4.0, 2.5 + 0.75 * (signals - 2))
+
+
+def grinder_tag(home, away, spread, unproven):
+    """Return a reason tag when a slow-game script blocks Overs, else None."""
+    def slow_defense(p):
+        values = [p.get("ppg_allowed_season"), p.get("ppg_allowed_l5")]
+        return any(v is not None and v <= 22.5 for v in values)
+    if slow_defense(home) and slow_defense(away):
+        return "[BLOCKED: Slow Grinder both defenses <=22.5 PPG]"
+    takeaways = [home.get("takeaways_pg"), away.get("takeaways_pg")]
+    if all(v is not None and v <= 0.75 for v in takeaways):
+        return "[BLOCKED: Slow Grinder <=0.75 turnovers/game]"
+    plays = [home.get("plays_pg"), away.get("plays_pg")]
+    rates = [home.get("explosive"), away.get("explosive")]
+    if None not in plays + rates:
+        pace = sum(plays) / 60
+        if pace < 2.20 and sum(rates) / 2 < 0.11:
+            return f"[BLOCKED: Slow Grinder <2.20 plays/min ({pace:.2f}) and <11.0% explosive]"
+    if spread is not None and abs(spread) >= 14:
+        underdog, key_name = (away, "away") if spread < 0 else (home, "home")
+        success = underdog.get("success")
+        if (success is not None and success < 0.38) or key_name in unproven:
+            return "[BLOCKED: Slow Grinder heavy-favorite run-out-the-clock script]"
+    return None
+
+
+def matchup_filters(game, spread, projection, profiles, roster, confirmed_qbs):
+    """Return (chunk adjustment, flags, reason tags) for script, QB and two-sided scoring checks."""
+    home_t, away_t = game["home_team"], game["away_team"]
+    home, away = profiles.get("home") or {}, profiles.get("away") or {}
+    unproven = {side for side, team in (("home", home_t), ("away", away_t))
+                if "QB_OUT" in roster_effect([team], roster, confirmed_qbs)[1]}
+    dbs = {"home": missing_dbs(home_t, roster), "away": missing_dbs(away_t, roster)}
+    boosts = {"home": chunk_boost(home, away, dbs["away"], "home" not in unproven, spread),
+              "away": chunk_boost(away, home, dbs["home"], "away" not in unproven, spread)}
+    boost = min(4.0, sum(boosts.values()))
+    flags, tags = set(), []
+    if boost:
+        flags.add("CHUNK_BOOST")
+        names = [n for n, b in (("Explosive Pass", boosts["home"]), ("Explosive Pass", boosts["away"])) if b]
+        tags.append(f"[BOOST: {names[0]} vs Depleted Secondary +{boost:.1f}]")
+    adjusted = projection + boost
+    margin = -spread if spread is not None else 0.0
+    points = {"home": (adjusted + margin) / 2, "away": (adjusted - margin) / 2}
+    blocks = []
+    tag = grinder_tag(home, away, spread, unproven)
+    if tag:
+        blocks.append(("BLOCKED_GRINDER", tag))
+    for side in unproven:
+        other = "away" if side == "home" else "home"
+        rank = (profiles.get(other) or {}).get("def_rank")
+        if boosts[other] == 0 or (rank is not None and rank <= 25):
+            blocks.append(("BLOCKED_UNPROVEN_QB", "[BLOCKED: Backup QB <6 Starts]"))
+            break
+    low = min(points.values())
+    if low < 17.5 and not (boost and low >= 14.0):
+        blocks.append(("BLOCKED_TWO_SIDED", f"[BLOCKED: Two-Sided Floor {low:.1f} <17.5 team points]"))
+    return boost, flags, tags, blocks, bool(unproven)
+
+
+def collect_style(model_games, history, api_key, now, notices, profiles=None, advanced=()):
     selections = {}
     requests_by_week = set()
     for game in model_games:
@@ -335,6 +503,15 @@ def collect_style(model_games, history, api_key, now, notices):
         metrics = [recent_style(team, selections[(game_id, key(team))], games_plays)
                    for team in (game["home_team"], game["away_team"])]
         result[game_id] = style_adjustment(*metrics)
+        if profiles is not None:
+            try:
+                ranks = scoring_defense_ranks(history, game.get("season"))
+                for side in ("home_team", "away_team"):
+                    profiles[(game_id, side)] = recent_profile(
+                        game[side], selections[(game_id, key(game[side]))], games_plays, history,
+                        advanced, ranks)
+            except Exception as exc:  # live picks must never depend on this enrichment
+                logging.warning("Matchup profile unavailable for %s: %s", game_id, type(exc).__name__)
         if result[game_id] is None:
             notices.append(f"Recent style adjustment unavailable for {game['away_team']} at "
                            f"{game['home_team']}: incomplete play-by-play.")
@@ -460,7 +637,8 @@ def grade(total, home, away):
     return "W" if score > total else "L" if score < total else "P"
 
 
-def update_game(game, row, event, models, roster, now, alternate=None, style=None, confirmed_qbs=None):
+def update_game(game, row, event, models, roster, now, alternate=None, style=None, confirmed_qbs=None,
+                profiles=None):
     kickoff = timestamp(game["start_date"])
     # Existing lines and decisions are immutable once the original kickoff has passed.
     locked = row and (now >= kickoff or now >= timestamp(row["kickoff"])
@@ -489,12 +667,31 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                 flags.add("HIGH_WIND")
             raw = models[home] + models[away] + adjustment
             projection = 0.75 * opening + 0.25 * (raw - adjustment) + adjustment + (style if style is not None else 0)
+            boost, tags, blocks, extra_flags = 0.0, [], [], set()
+            if profiles:
+                try:
+                    boost, extra_flags, tags, blocks, _ = matchup_filters(
+                        game, spread, projection, profiles, roster, confirmed_qbs)
+                except Exception as exc:  # script filters are advisory enrichment
+                    logging.warning("Matchup filters unavailable for %s: %s", game["id"], type(exc).__name__)
+                    boost, extra_flags, tags, blocks = 0.0, set(), [], []
+            projection += boost
             edge = projection - total
+            if edge > 0:
+                flags.update(name for name, _ in blocks)
+                tags.extend(text for _, text in blocks)
+            else:
+                tags = [t for t in tags if t.startswith("[BOOST")]
+            flags.update(extra_flags)
+            if "QB_OUT" in flags and boost and not any(n == "BLOCKED_UNPROVEN_QB" for n, _ in blocks):
+                gate_flags = flags - {"QB_OUT"}
+            else:
+                gate_flags = flags
             target = total - 3
             buy_down_edge = projection - target
             alt_offered = alternate is not None and alternate_available(alternate, book, target)
-            selected_tier = tier(edge, flags, alt_offered, buy_down_edge)
-            if selected_tier != tier(edge, flags):
+            selected_tier = tier(edge, gate_flags, alt_offered, buy_down_edge)
+            if selected_tier != tier(edge, gate_flags):
                 flags.add("BUY-DOWN")
             row = {
                 "game_id": str(game["id"]), "year": str(game["season"]),
@@ -507,7 +704,8 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                 "alternate_available": ("unknown" if alternate is None else
                                         "yes" if alt_offered else "no"),
                 "roster_adjustment": adjustment, "style_adjustment": "" if style is None else round(style, 2),
-                "flags": "|".join(sorted(flags)),
+                "chunk_adjustment": round(boost, 2) if boost else "",
+                "flags": "|".join(sorted(flags)), "reason_tags": "; ".join(dict.fromkeys(tags)),
                 "tier": selected_tier, "home_score": "", "away_score": "", "result": "",
                 "buydown_result": "", "updated_at": now.isoformat(),
             }
@@ -546,6 +744,8 @@ def report(rows, now, notices):
         for row in slate:
             kickoff = timestamp(row["kickoff"]).astimezone(ET).strftime("%a %b %d %I:%M %p %Z")
             flags = row.get("flags", "").replace("|", ", ") or "—"
+            if row.get("reason_tags"):
+                flags += " " + row["reason_tags"]
             lines.append(f"| {kickoff} | {row['away_team']} at {row['home_team']} | "
                          f"{row['open_total']} / {row['current_total']} | {row['projection']} | {row['edge']} | "
                          f"{row['buydown_total']} / {row['buydown_edge']} | {row['alternate_available']} | "
@@ -665,6 +865,7 @@ def main():
                 and not game.get("completed")
                 and now < timestamp(game["start_date"]) <= now + timedelta(days=10)]
     events, models_by_season, styles = [], {}, {}
+    profiles, advanced_all = {}, []
     if (upcoming or manual_events) and odds_key:
         try:
             events = odds("/odds", odds_key, regions="us", markets="totals,spreads", oddsFormat="american")
@@ -703,6 +904,7 @@ def main():
                                               year=season, seasonType=kind))
             sp = optional_cfbd("/ratings/sp", cfbd_key, notices, year=season - 1)
             returning = optional_cfbd("/player/returning", cfbd_key, notices, year=season)
+            advanced_all.extend(advanced)
             models_by_season[season] = team_models(current, advanced, sp, returning)
         history = list(games)
         prior_seasons = {game["season"] - 1 for game in model_games
@@ -717,7 +919,11 @@ def main():
                     item["home_team"] = item.get("homeTeam")
                     item["away_team"] = item.get("awayTeam")
                     history.append(item)
-        styles = collect_style(model_games, history, cfbd_key, now, notices)
+        try:
+            styles = collect_style(model_games, history, cfbd_key, now, notices, profiles, advanced_all)
+        except Exception as exc:  # style/profile enrichment must not block live picks or the report
+            logging.warning("Style collection failed: %s", type(exc).__name__)
+            notices.append(f"Style and matchup signals unavailable ({type(exc).__name__}).")
         venues = optional_cfbd("/venues", cfbd_key, notices)
         add_forecast_wind(model_games, venues, now, notices)
     rosters = {season: read_roster(season) for season in upcoming_seasons | manual_seasons}
@@ -757,7 +963,10 @@ def main():
                      if event and current_time < timestamp(game["start_date"]) else set())
         current_time = datetime.now(timezone.utc)
         updated = update_game(game, existing, event, models, roster, current_time, alternate,
-                              styles.get(game_id), confirmed)
+                              styles.get(game_id), confirmed,
+                              {"home": profiles.get((game_id, "home_team")),
+                               "away": profiles.get((game_id, "away_team"))}
+                              if (game_id, "home_team") in profiles else None)
         if updated:
             rows[game_id] = updated
         elif event:
