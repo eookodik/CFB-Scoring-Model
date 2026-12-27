@@ -1,6 +1,6 @@
 # College football totals
 
-Updated: 2026-12-27 12:25 PM EST
+Updated: 2026-12-27 02:49 PM EST
 
 Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **9-2-0**; hypothetical buy-down **10-1-0**.
 
@@ -11,12 +11,11 @@ Open / current are observed or manually supplied lines; they may not be the actu
 | Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. | Style adj. |
 |---|---|---:|---:|---:|---:|---|---|---|---:|---:|
 | Tue Dec 15 09:00 PM EST | Buffalo at North Texas | 57.5 / 56.5 | 58.16 | 1.66 | 53.5 / 4.66 | unknown | LEAN | GAME_LOCK, MANUAL, PORTAL_REVIEW, RETROSPECTIVE | 0.0 | — |
-| Sat Dec 26 02:00 PM EST | James Madison at Pittsburgh | 51.5 / 50.5 | 51.99 | 1.49 | 47.5 / 4.49 | yes | STRONG LEAN | BUY-DOWN, GAME_LOCK | 0.0 | -0.9 |
 | Sat Dec 26 03:30 PM EST | Illinois at North Carolina | 47.5 / 46.5 | 44.53 | -1.97 | 43.5 / 1.03 | yes | PASS | GAME_LOCK, QB_OUT, STARTER_OUT | -6.0 | -0.55 |
 | Sat Dec 26 05:30 PM EST | Marshall at Central Michigan | 48.5 / 43.5 | 50.22 | 6.72 | 40.5 / 9.72 | yes | PASS | ANTI_STEAM, GAME_LOCK | 0.0 | -1.12 |
 | Sat Dec 26 07:30 PM EST | Minnesota at UCF | 41.5 / 41.5 | 39.18 | -2.32 | 38.5 / 0.68 | yes | PASS | GAME_LOCK, QB_OUT, STARTER_OUT | -6.0 | -0.46 |
-| Mon Dec 28 02:00 PM EST | Army at Virginia Tech | 49.5 / 45.5 | 52.5 | 7.0 | 42.5 / 10.0 | yes | PASS | ANTI_STEAM, HIGH_WIND | 0.0 | -0.27 |
-| Mon Dec 28 05:00 PM EST | Duke at Arizona | 51.5 / 51.5 | 52.58 | 1.08 | 48.5 / 4.08 | yes | PASS | BLOCKED_GRINDER [BLOCKED: Slow Grinder both defenses <=22.5 PPG] | 0.0 | -0.79 |
+| Mon Dec 28 02:00 PM EST | Army at Virginia Tech | 49.5 / 44.5 | 52.5 | 8.0 | 41.5 / 11.0 | yes | PASS | ANTI_STEAM, HIGH_WIND | 0.0 | -0.27 |
+| Mon Dec 28 05:00 PM EST | Duke at Arizona | 51.5 / 50.5 | 52.58 | 2.08 | 47.5 / 5.08 | yes | PASS | BLOCKED_GRINDER [BLOCKED: Slow Grinder both defenses <=22.5 PPG] | 0.0 | -0.79 |
 | Tue Dec 29 02:00 PM EST | East Carolina at South Carolina | 46.5 / 47.5 | 46.65 | -0.85 | 44.5 / 2.15 | no | PASS | STARTER_OUT | -1.0 | -1.66 |
 | Tue Dec 29 05:30 PM EST | Oklahoma State at Clemson | 51.5 / 51.5 | 47.91 | -3.59 | 48.5 / -0.59 | no | PASS | QB_OUT, STARTER_OUT | -5.5 | -0.16 |
 | Tue Dec 29 09:00 PM EST | Houston at Oregon | 56.5 / 59.5 | 57.63 | -1.87 | 56.5 / 1.13 | no | PASS | — | 0.0 | -0.75 |
