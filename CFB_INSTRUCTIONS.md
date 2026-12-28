@@ -129,15 +129,20 @@ starters (including CB, EDGE, DL, LB and S). Values are explicit estimates,
 not inferred from position; use a different estimate when warranted.
 The optional `games_missed_prior` column defaults to zero. At three or more
 prior missed games a player's listed adjustment is fully discounted, including
-values already described as baked in; the starting-QB flag still applies.
+values already described as baked in; the starting-QB flag still applies. The
+explicit high-upside QB replacement adjustment is not discounted.
 `STARTER_OUT` is informational (including missing significant contributors) and the report shows the net roster
 adjustment, including coaching. Use one `COACH`, `OC`, or `HC` row or a
 `COACH_OUT` status per coaching change, with -1.5 for a departed play-caller or
 -0.5 for an internally promoted offensive coordinator/QB coach. Do not enter
 both the departure and replacement as separate coaching changes. Coaching
 adjustments are not discounted by games missed. The total adjustment is capped
-between -12 and +6. Manually maintain injuries and verified portal departures;
-the model does not infer starter status from the transfer portal.
+between -12 and +6. The collector also reads ESPN's structured game-summary
+injury arrays. It merges a matching manual player and adds an ESPN player only
+when the feed explicitly marks that player as a starter; otherwise it reports
+the uncertainty. ESPN may omit opt-outs, transfers, starter designations, or
+injury arrays, so maintain verified roster departures manually as well. A
+missing feed is reported and is not evidence that all starters are available.
 
 For a questionable QB, use status `QUESTIONABLE` and enter the desired
 `point_adj`. The adjustment is applied without a blocking flag; an informational
@@ -151,15 +156,19 @@ including confirmed `OUT` and `DOUBTFUL`, are never overridden. Because
 collection runs only twice daily unless manually triggered, trigger it again
 before kickoff for the latest available verification.
 
-The model retrieves venue coordinates and indoor status from CFBD `/venues`
-and uses the nearest hourly Open-Meteo forecast in mph at kickoff (up to 30
-minutes away). Indoor games are exempt. Forecasts are not historical weather;
-past manual games, missing venues, or unavailable/out-of-range forecasts are
-reported as unavailable, not assumed calm. A missing spread cannot be checked.
+The model retrieves venue coordinates and indoor status from CFBD `/venues`.
+For outdoor games it requests the Open-Meteo UTC kickoff-hour temperature,
+wind, gusts and precipitation probability, with Fahrenheit and mph units.
+Indoor games are exempt. Forecasts are not historical weather; past manual
+games, missing venues, or unavailable/out-of-range forecasts are reported
+as unavailable and blocked, not assumed calm. CFBD venue coverage and roof
+classification are not independently guaranteed. A missing spread cannot be
+used to qualify for the explosive-secondary boost.
 
 Blocking flags: `QB_OUT`, `ANTI_STEAM` (first-to-current drop
-at least 1.5), `BLOWOUT` (absolute spread at least 21), `HIGH_WIND` (outdoor
-forecast wind at least 18 mph), `GAME_LOCK`. `COACH_OUT` and `STARTER_OUT` are
+at least 1.5), `BLOWOUT` (absolute spread at least 21), `WEATHER_UNAVAILABLE`,
+`GAME_LOCK`. Wind of at least 15 mph or precipitation probability of at least
+60% applies a single -2 point adjustment. `COACH_OUT` and `STARTER_OUT` are
 informational. Unblocked edges >=3.5, >=2.5, and >=1.5 are TOP PRIORITY,
 STRONG LEAN, and LEAN respectively; otherwise PASS. When the exact buy-down
 over is offered and the main edge is nonnegative, buy-down edges >=4.5 and
@@ -216,15 +225,27 @@ Live picks apply these before tiering; the live run has no backtest dependency, 
 profile/filter failures are logged and skipped so `results/README.md` is always written.
 
 - `BLOCKED_GRINDER`: both defenses <= 22.5 PPG (season or last 5) or <= 0.75 takeaways/game;
-  combined pace < 2.20 plays/min with average explosive rate < 11.0%; or spread >= 14 with an
-  underdog success rate < 38% / unqualified backup QB.
-- `BLOCKED_UNPROVEN_QB`: a QB who is out/opted out/transferred needs a replacement with
-  `repl_games_started >= 6`, `repl_pass_attempts >= 120` and `repl_td_int_ratio >= 1.20`
-  (or `repl_tds`/`repl_ints`) in `data/roster_adjustments.csv`; otherwise the game is blocked
-  unless the opponent earns an explosive-offense boost and is not a top-25 scoring defense.
+  or combined pace < 2.20 plays/min with average explosive rate < 11.0%.
+- `BLOCKED_RUN_CLOCK`: spread >= 14 with an underdog success rate < 38% or an unqualified backup QB.
+- For an absent starting QB, `repl_games_started`, `repl_pass_attempts` and
+  `repl_td_int_ratio` (or `repl_tds`/`repl_ints`) define a verified starter at
+  6 starts, 120 attempts and 1.20 TD/INT. A replacement with fewer than 6 starts
+  qualifies as high upside with `skill_ol_intact_pct >= 75` and either
+  `repl_stars >= 5`, `repl_recruit_rank <= 100`, or
+  `repl_ypa >= 7.8`, `repl_completion_pct >= 62`, `repl_td_int_ratio >= 1.5`,
+  and `repl_pass_attempts >= 25`. Enter these optional columns in
+  `data/roster_adjustments.csv`; they are not supplied by ESPN injuries.
+  Verified starters have no QB adjustment. High-upside backups are adjusted
+  -1.5 points, or -3.0 if `starter_pass_ypg >= 275` or is unknown.
+  Other replacements are blocked as `BLOCKED_LOW_CEILING_QB` (including
+  unverified profiles) unless the opposing offense earns the boost below.
 - `BLOCKED_TWO_SIDED`: a team projects below 17.5 points (14.0 is the floor when a chunk boost applies).
-- `CHUNK_BOOST`: explosive rate >= 14.5% or >= 8.2 YPA vs a defense missing >= 2 DBs (roster
-  rows with DB/CB/S/FS/SS positions) or allowing >= 8.0 YPA over 4 games adds +2.5 to +4.0,
-  requires a verified QB and spread < 17.5.
+- `CHUNK_BOOST`: explosive rate >= 14.5% or >= 8.2 YPA vs a defense missing >= 2 starting DBs
+  (roster rows with DB/CB/S/FS/SS positions) adds +2.5 to +4.0,
+  requires a verified or high-upside replacement QB (or no recorded starting-QB absence)
+  and spread < 17.5.
 
 Tags appear beside the flags in the report. "Defenses allow <= 0.75 turnovers" is read as takeaways.
+`results/daily_slate.json` contains the same visible slate, with numeric unavailable
+values as `null`; unavailable over prices are not invented. The workflow commits it
+alongside the Markdown report and paper log.
