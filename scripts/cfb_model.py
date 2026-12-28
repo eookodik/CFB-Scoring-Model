@@ -2,6 +2,7 @@
 """Collect a pregame-only college football totals paper portfolio."""
 
 import csv
+import json
 import logging
 import math
 import os
@@ -24,10 +25,11 @@ COLUMNS = [
     "current_total", "close_total", "bookmaker", "spread", "raw_total", "projection", "edge",
     "buydown_total", "buydown_edge", "alternate_available", "roster_adjustment", "style_adjustment", "chunk_adjustment",
     "flags", "reason_tags", "tier", "home_score", "away_score", "result", "buydown_result",
-    "updated_at",
+    "reason", "odds", "updated_at",
 ]
 BLOCKING = {"QB_OUT", "ANTI_STEAM", "BLOWOUT", "HIGH_WIND", "GAME_LOCK",
-            "BLOCKED_GRINDER", "BLOCKED_UNPROVEN_QB", "BLOCKED_TWO_SIDED"}
+            "BLOCKED_GRINDER", "BLOCKED_UNPROVEN_QB", "BLOCKED_LOW_CEILING_QB",
+            "BLOCKED_RUN_CLOCK", "WEATHER_UNAVAILABLE", "BLOCKED_TWO_SIDED"}
 DB_POSITIONS = {"DB", "CB", "S", "FS", "SS", "SAF", "NB", "NICKEL"}
 MIN_STARTS, MIN_ATTEMPTS, MIN_TD_INT = 6, 120, 1.20
 TURNOVER_PLAYS = ("interception", "fumble recovery (opponent)")
@@ -142,17 +144,57 @@ def read_manual_slate(notices):
     return events
 
 
-def replacement_qb_verified(row):
-    """A replacement is a starter only with true starts, volume and a clean TD/INT ratio."""
-    starts = number(row.get("repl_games_started"))
-    attempts = number(row.get("repl_pass_attempts"))
+def replacement_ratio(row):
     ratio = number(row.get("repl_td_int_ratio"))
     if ratio is None:
         tds, ints = number(row.get("repl_tds")), number(row.get("repl_ints"))
         if tds is not None and ints is not None:
             ratio = math.inf if ints == 0 and tds > 0 else (tds / ints if ints else None)
+    return ratio
+
+
+def replacement_qb_verified(row):
+    """A replacement is a starter only with true starts, volume and a clean TD/INT ratio."""
+    starts = number(row.get("repl_games_started"))
+    attempts = number(row.get("repl_pass_attempts"))
+    ratio = replacement_ratio(row)
     return (starts is not None and starts >= MIN_STARTS and attempts is not None
             and attempts >= MIN_ATTEMPTS and ratio is not None and ratio >= MIN_TD_INT)
+
+
+def replacement_qb_tier(row):
+    if replacement_qb_verified(row):
+        return "VERIFIED_STARTER"
+    starts = number(row.get("repl_games_started"))
+    if starts is None or starts >= 6:
+        return "UNKNOWN_QB"
+    stars = number(row.get("repl_stars"))
+    rank = number(row.get("repl_recruit_rank"))
+    ypa = number(row.get("repl_ypa"))
+    completion = number(row.get("repl_completion_pct"))
+    ratio = replacement_ratio(row)
+    attempts = number(row.get("repl_pass_attempts"))
+    intact = number(row.get("skill_ol_intact_pct"))
+    pedigree = (stars is not None and stars >= 5) or (rank is not None and 0 < rank <= 100)
+    efficiency = (ypa is not None and ypa >= 7.8 and completion is not None and completion >= 62
+                  and ratio is not None and ratio >= 1.5 and attempts is not None and attempts >= 25)
+    if (pedigree or efficiency) and intact is not None and intact >= 75:
+        return "HIGH_UPSIDE_BACKUP"
+    if not pedigree and ((ypa is not None and ypa < 6.2) or (ratio is not None and ratio < 1)):
+        return "BLOCKED_LOW_CEILING_QB"
+    return "UNKNOWN_QB"
+
+
+def replacement_adjustment(row):
+    qb_tier = replacement_qb_tier(row)
+    if qb_tier == "VERIFIED_STARTER":
+        return 0.0
+    if qb_tier == "HIGH_UPSIDE_BACKUP":
+        starter_ypg = number(row.get("starter_pass_ypg"))
+        if starter_ypg is None:
+            return -3.0
+        return -3.0 if starter_ypg >= 275 else -1.5
+    return number(row.get("point_adj"), 0)
 
 
 def roster_effect(teams, entries, confirmed_qbs=None):
@@ -182,10 +224,14 @@ def roster_effect(teams, entries, confirmed_qbs=None):
                 if starting not in {"", "yes", "no"}:
                     raise ValueError(f"Invalid starting_qb value for {row.get('player', 'QB')}: {starting}")
                 if starting != "no":
-                    flags.add("QB_REPLACEMENT_VERIFIED" if replacement_qb_verified(row) else "QB_OUT")
-            points = number(row.get("point_adj"), 0)
+                    qb_tier = replacement_qb_tier(row)
+                    flags.add({"VERIFIED_STARTER": "QB_REPLACEMENT_VERIFIED",
+                               "HIGH_UPSIDE_BACKUP": "HIGH_UPSIDE_BACKUP"}.get(qb_tier, "QB_OUT"))
+            points = (replacement_adjustment(row) if position == "QB" and starting != "no"
+                      else number(row.get("point_adj"), 0))
             missed = number(row.get("games_missed_prior"), 0)
-            adjustment += points * (0 if missed >= 3 else 1)
+            high_upside = position == "QB" and starting != "no" and qb_tier == "HIGH_UPSIDE_BACKUP"
+            adjustment += points * (0 if missed >= 3 and not high_upside else 1)
     return max(-12.0, min(6.0, adjustment)), flags
 
 
@@ -405,18 +451,19 @@ def recent_profile(team, games, plays, history, advanced=(), ranks=None):
 def missing_dbs(team, entries):
     return sum(key(row.get("team", "")) == key(team)
                and row.get("position", "").strip().upper() in DB_POSITIONS
+               and str(row.get("starting_db", "")).strip().lower() != "no"
                for row in entries)
 
 
 def chunk_boost(offense, defense, dbs_out, qb_ok, spread):
     """Explosive offense vs depleted secondary: +2.5 to +4.0 points, else 0."""
-    if not qb_ok or (spread is not None and abs(spread) >= 17.5):
+    if not qb_ok or spread is None or abs(spread) >= 17.5:
         return 0.0
     explosive = (offense.get("explosive") or 0) >= .145
     passing = (offense.get("ypa") or 0) >= 8.2
     thin = dbs_out >= 2
     leaky = (defense.get("ypa_allowed_l4") or 0) >= 8.0
-    if not ((explosive or passing) and (thin or leaky)):
+    if not ((explosive or passing) and thin):
         return 0.0
     signals = explosive + passing + thin + leaky
     return min(4.0, 2.5 + 0.75 * (signals - 2))
@@ -438,6 +485,10 @@ def grinder_tag(home, away, spread, unproven):
         pace = sum(plays) / 60
         if pace < 2.20 and sum(rates) / 2 < 0.11:
             return f"[BLOCKED: Slow Grinder <2.20 plays/min ({pace:.2f}) and <11.0% explosive]"
+    return run_clock_tag(home, away, spread, unproven)
+
+
+def run_clock_tag(home, away, spread, unproven):
     if spread is not None and abs(spread) >= 14:
         underdog, key_name = (away, "away") if spread < 0 else (home, "home")
         success = underdog.get("success")
@@ -465,14 +516,16 @@ def matchup_filters(game, spread, projection, profiles, roster, confirmed_qbs):
     margin = -spread if spread is not None else 0.0
     points = {"home": (adjusted + margin) / 2, "away": (adjusted - margin) / 2}
     blocks = []
-    tag = grinder_tag(home, away, spread, unproven)
+    tag = grinder_tag(home, away, None, unproven)
     if tag:
         blocks.append(("BLOCKED_GRINDER", tag))
+    tag = run_clock_tag(home, away, spread, unproven)
+    if tag:
+        blocks.append(("BLOCKED_RUN_CLOCK", tag))
     for side in unproven:
         other = "away" if side == "home" else "home"
-        rank = (profiles.get(other) or {}).get("def_rank")
-        if boosts[other] == 0 or (rank is not None and rank <= 25):
-            blocks.append(("BLOCKED_UNPROVEN_QB", "[BLOCKED: Backup QB <6 Starts]"))
+        if boosts[other] == 0:
+            blocks.append(("BLOCKED_LOW_CEILING_QB", "[BLOCKED: Backup QB profile unverified or low ceiling]"))
             break
     low = min(points.values())
     if low < 17.5 and not (boost and low >= 14.0):
@@ -574,6 +627,67 @@ def confirmed_starting_qbs(game, roster, now, notices):
         return set()
 
 
+def collect_espn_injuries(games, rosters, notices):
+    """Merge ESPN's structured injury lists without inferring starter status."""
+    scoreboards = {}
+    for game in games:
+        if game.get("completed"):
+            continue
+        label = f"{game['away_team']} at {game['home_team']}"
+        date = timestamp(game["start_date"]).astimezone(ET).strftime("%Y%m%d")
+        try:
+            if date not in scoreboards:
+                scoreboards[date] = fetch(ESPN_SITE + "/scoreboard", {"dates": date, "groups": 80, "limit": 1000})
+            events = []
+            for event in scoreboards[date].get("events", []):
+                for competition in event.get("competitions", []):
+                    sides = {c.get("homeAway"): c.get("team", {}) for c in competition.get("competitors", [])}
+                    if (set(sides) == {"home", "away"} and all(
+                            key(game[f"{side}_team"]) in {key(sides[side].get(field, "")) for field in
+                                                          ("location", "displayName", "shortDisplayName")}
+                            for side in sides) and
+                            abs((timestamp(event["date"]) - timestamp(game["start_date"])).total_seconds()) < 43200):
+                        events.append((event, sides))
+            if len(events) != 1:
+                raise ValueError("no unique event")
+            event, sides = events[0]
+            summary = fetch(ESPN_SITE + "/summary", {"event": event["id"]})
+            groups = summary.get("injuries")
+            if not isinstance(groups, list):
+                raise ValueError("injuries array unavailable")
+            roster = rosters.setdefault(game["season"], [])
+            for group in groups:
+                team_info = group.get("team") or {}
+                matched = [side for side, team in sides.items() if (
+                    team_info.get("id") is not None and str(team_info["id"]) == str(team.get("id"))) or (
+                    team_info.get("abbreviation") and key(team_info["abbreviation"]) ==
+                    key(team.get("abbreviation", "")))]
+                if len(matched) != 1 or not isinstance(group.get("injuries"), list):
+                    raise ValueError("invalid injury team or entries")
+                team = game[f"{matched[0]}_team"]
+                for injury in group["injuries"]:
+                    athlete = injury.get("athlete") or {}
+                    name = athlete.get("displayName")
+                    position = athlete.get("position") or injury.get("position") or {}
+                    position = position.get("abbreviation", "") if isinstance(position, dict) else position
+                    status = str(injury.get("status", "")).upper().replace(" ", "_").replace("-", "_")
+                    if status not in {"OUT", "OPT_OUT", "OPTED_OUT", "TRANSFER", "TRANSFERRED"} or not name:
+                        continue
+                    existing = next((r for r in roster if key(r.get("team", "")) == key(team) and
+                                     key(r.get("player", "")) == key(name)), None)
+                    if existing:
+                        existing["status"] = status
+                    elif injury.get("starter") is True or athlete.get("starter") is True:
+                        roster.append({"team": team, "player": name, "position": position, "status": status,
+                                       "point_adj": "-6" if position == "QB" else "0"})
+                    else:
+                        notices.append(f"ESPN reports {team} {name} {status.lower().replace('_', ' ')}; "
+                                       "starter status unverified.")
+        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+            logging.warning("ESPN injuries unavailable for %s: %s", label, failure_reason(exc))
+            notices.append(f"ESPN injuries unavailable for {label} ({failure_reason(exc)}).")
+
+
 def market(event, preferred=""):
     """Choose one bookmaker's paired over/under total and its spread."""
     for book in event.get("bookmakers", []):
@@ -602,6 +716,65 @@ def alternate_available(event, book, target):
                 return any(x.get("name") == "Over" and number(x.get("point")) == target
                            for x in item.get("outcomes", []))
     return False
+
+
+def over_price(event, book, total):
+    for bookmaker in event.get("bookmakers", []):
+        if bookmaker.get("key") == book:
+            for item in bookmaker.get("markets", []):
+                if item.get("key") == "totals":
+                    for outcome in item.get("outcomes", []):
+                        if outcome.get("name") == "Over" and number(outcome.get("point")) == total:
+                            return outcome.get("price", "")
+    return ""
+
+
+def game_reason(game, row, roster, confirmed_qbs):
+    if game.get("roof_type") == "INDOOR":
+        weather = "Indoor dome"
+    elif all(number(game.get(field)) is not None for field in
+             ("temperature", "wind_speed", "precipitation_probability")):
+        venue = game.get("venue_name") or "Outdoor venue"
+        rain = game["precipitation_probability"]
+        weather = (f"{venue} outdoor: {game['temperature']:.0f}°F, {game['wind_speed']:.0f} mph wind, "
+                   f"{rain:.0f}% precipitation chance")
+    else:
+        weather = "Weather unavailable"
+    qb_rows = [entry for entry in roster
+               if key(entry.get("team", "")) in {key(game["home_team"]), key(game["away_team"])}
+               and entry.get("position", "").strip().upper() == "QB"
+               and (entry.get("starting_qb") or "").strip().lower() != "no"
+               and (key(entry.get("team", "")), key(entry.get("player", ""))) not in (confirmed_qbs or set())]
+    if qb_rows:
+        qb = "; ".join(
+            f"{r.get('team', 'Team')} QB questionable (status unconfirmed)"
+            if r.get("status", "").upper() == "QUESTIONABLE" else
+            f"{r.get('team', 'Team')} QB {r.get('status', 'out').lower().replace('_', ' ')}: "
+            f"{replacement_qb_tier(r).lower().replace('_', ' ')} ({replacement_adjustment(r):+.1f} pt adj)"
+            for r in qb_rows)
+    else:
+        qb = "No starting QB absence recorded (feed may be incomplete)"
+    flags = set(row.get("flags", "").split("|"))
+    reasons = {
+        "WEATHER_UNAVAILABLE": "weather unavailable",
+        "BLOCKED_GRINDER": "slow-grinder matchup",
+        "BLOCKED_RUN_CLOCK": "heavy-favorite run-clock matchup",
+        "BLOCKED_LOW_CEILING_QB": "replacement QB profile unverified or low ceiling",
+        "QB_OUT": "starting QB out, replacement unverified",
+        "BLOCKED_TWO_SIDED": "low projected team scoring",
+        "BLOWOUT": "large spread",
+        "ANTI_STEAM": "total moved down",
+    }
+    if row["tier"] == "PASS":
+        driver = next((text for flag, text in reasons.items() if flag in flags), "edge below play threshold")
+        decision = f"Pass: {driver}"
+    else:
+        decision = f"Play: {float(row['edge']):+.1f} edge"
+        if "CHUNK_BOOST" in flags:
+            decision += ", explosive offense vs depleted secondary"
+    if "WEATHER_PENALTY" in flags:
+        decision += ", weather -2.0 pts"
+    return f"{weather}; {qb}; {decision}"
 
 
 def match_event(game, events):
@@ -663,10 +836,16 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
             if spread is not None and abs(spread) >= 21:
                 flags.add("BLOWOUT")
             wind = number(game.get("wind_speed"))
-            if wind is not None and wind >= 18:
-                flags.add("HIGH_WIND")
+            precipitation = number(game.get("precipitation_probability"))
+            weather_penalty = -2.0 if ((wind is not None and wind >= 15) or
+                                       (precipitation is not None and precipitation >= 60)) else 0.0
+            if weather_penalty:
+                flags.add("WEATHER_PENALTY")
+            if game.get("weather_unavailable"):
+                flags.add("WEATHER_UNAVAILABLE")
             raw = models[home] + models[away] + adjustment
-            projection = 0.75 * opening + 0.25 * (raw - adjustment) + adjustment + (style if style is not None else 0)
+            projection = (0.75 * opening + 0.25 * (raw - adjustment) + adjustment +
+                          (style if style is not None else 0) + weather_penalty)
             boost, tags, blocks, extra_flags = 0.0, [], [], set()
             if profiles:
                 try:
@@ -683,7 +862,7 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
             else:
                 tags = [t for t in tags if t.startswith("[BOOST")]
             flags.update(extra_flags)
-            if "QB_OUT" in flags and boost and not any(n == "BLOCKED_UNPROVEN_QB" for n, _ in blocks):
+            if "QB_OUT" in flags and boost and not any(n == "BLOCKED_LOW_CEILING_QB" for n, _ in blocks):
                 gate_flags = flags - {"QB_OUT"}
             else:
                 gate_flags = flags
@@ -709,6 +888,8 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                 "tier": selected_tier, "home_score": "", "away_score": "", "result": "",
                 "buydown_result": "", "updated_at": now.isoformat(),
             }
+            row["odds"] = over_price(event, book, total)
+            row["reason"] = game_reason(game, row, roster, confirmed_qbs)
     if row and game.get("completed"):
         home_score, away_score = number(game.get("home_points")), number(game.get("away_points"))
         if home_score is not None and away_score is not None:
@@ -739,8 +920,8 @@ def report(rows, now, notices):
     if not slate:
         lines.append("No games currently available for the slate.")
     else:
-        lines.extend(["| Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. | Style adj. |",
-                      "|---|---|---:|---:|---:|---:|---|---|---|---:|---:|"])
+        lines.extend(["| Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. | Style adj. | Reason |",
+                      "|---|---|---:|---:|---:|---:|---|---|---|---:|---:|---|"])
         for row in slate:
             kickoff = timestamp(row["kickoff"]).astimezone(ET).strftime("%a %b %d %I:%M %p %Z")
             flags = row.get("flags", "").replace("|", ", ") or "—"
@@ -750,9 +931,44 @@ def report(rows, now, notices):
                          f"{row['open_total']} / {row['current_total']} | {row['projection']} | {row['edge']} | "
                          f"{row['buydown_total']} / {row['buydown_edge']} | {row['alternate_available']} | "
                          f"{row['tier']} | {flags} | {row.get('roster_adjustment', '—')} | "
-                         f"{row.get('style_adjustment') if row.get('style_adjustment') not in ('', None) else '—'} |")
+                         f"{row.get('style_adjustment') if row.get('style_adjustment') not in ('', None) else '—'} | "
+                         f"{(row.get('reason') or fallback_reason(row)).replace('|', '/')} |")
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    export_slate(slate, now)
+
+
+def fallback_reason(row):
+    tier_name = row.get("tier", "PASS")
+    decision = "Play" if tier_name in {"LEAN", "STRONG LEAN", "TOP PRIORITY"} else "Pass"
+    flags = set(row.get("flags", "").split("|"))
+    prior_blocks = {"BLOCKED_GRINDER": "slow-grinder matchup", "BLOCKED_RUN_CLOCK": "run-clock matchup",
+                    "QB_OUT": "starting QB out", "HIGH_WIND": "high wind", "ANTI_STEAM": "total moved down",
+                    "BLOWOUT": "large spread", "BLOCKED_TWO_SIDED": "low projected team scoring"}
+    edge = number(row.get("edge"))
+    driver = (f"{edge:+.1f} prior edge" if decision == "Play" and edge is not None else
+              next((text for flag, text in prior_blocks.items() if flag in flags),
+                   "edge below play threshold" if tier_name == "PASS" else tier_name.lower().replace("_", " ")))
+    return f"Weather and QB status unavailable; {decision}: {driver}"
+
+
+def export_slate(slate, now):
+    def numeric(value):
+        return number(value)
+    items = []
+    for row in slate:
+        selected = row.get("tier", "PASS")
+        items.append({
+            "sport": "CFB", "start_et": timestamp(row["kickoff"]).astimezone(ET).isoformat(),
+            "matchup": f"{row['away_team']} at {row['home_team']}", "market": "over",
+            "main_line": numeric(row.get("current_total")), "buy_down_line": numeric(row.get("buydown_total")),
+            "projection": numeric(row.get("projection")), "edge": numeric(row.get("edge")),
+            "odds": numeric(row.get("odds")), "decision": "PLAY" if selected in
+            {"LEAN", "STRONG LEAN", "TOP PRIORITY"} else "PASS", "tier": selected,
+            "reason": row.get("reason") or fallback_reason(row),
+            "updated_at": row.get("updated_at") or now.isoformat(),
+        })
+    (REPORT.parent / "daily_slate.json").write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
 
 
 def optional_cfbd(path, api_key, notices, **params):
@@ -773,47 +989,54 @@ def add_forecast_wind(games, venues, now, notices):
     forecasts = {}
     for game in games:
         label = f"{game['away_team']} at {game['home_team']}"
+        game["weather_unavailable"] = True
         if timestamp(game["start_date"]) <= now:
-            notices.append(f"Forecast wind unavailable for {label}: kickoff has passed.")
+            notices.append(f"Forecast weather unavailable for {label}: kickoff has passed.")
             continue
         venue = venues_by_id.get(str(game.get("venueId")))
         if not venue or not isinstance(venue.get("dome"), bool):
-            notices.append(f"Forecast wind unavailable for {label}: venue or indoor status unknown.")
+            notices.append(f"Forecast weather unavailable for {label}: venue or indoor status unknown.")
             continue
+        game["venue_name"] = venue.get("city") or venue.get("name") or "Outdoor venue"
+        game["roof_type"] = "INDOOR" if venue["dome"] else "OUTDOOR"
         if venue["dome"]:
+            game.pop("weather_unavailable")
             continue
         latitude, longitude = number(venue.get("latitude")), number(venue.get("longitude"))
         if latitude is None or longitude is None or not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
-            notices.append(f"Forecast wind unavailable for {label}: venue coordinates missing or invalid.")
+            notices.append(f"Forecast weather unavailable for {label}: venue coordinates missing or invalid.")
             continue
         venue_id = str(venue["id"])
         if venue_id not in forecasts:
             try:
                 data = fetch("https://api.open-meteo.com/v1/forecast",
                              {"latitude": latitude, "longitude": longitude,
-                              "hourly": "wind_speed_10m", "wind_speed_unit": "mph",
+                              "hourly": "temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability",
+                              "temperature_unit": "fahrenheit", "wind_speed_unit": "mph",
                               "timezone": "UTC", "forecast_days": 16})
                 hourly = data["hourly"]
-                times, speeds = hourly["time"], hourly["wind_speed_10m"]
-                if not isinstance(times, list) or not isinstance(speeds, list) or len(times) != len(speeds):
+                times = hourly["time"]
+                fields = ("temperature_2m", "wind_speed_10m", "wind_gusts_10m", "precipitation_probability")
+                if (not isinstance(times, list) or any(not isinstance(hourly.get(f), list) or
+                                                       len(hourly[f]) != len(times) for f in fields)):
                     raise ValueError("invalid hourly forecast")
-                forecasts[venue_id] = [(timestamp(t + "Z"), number(speed))
-                                       for t, speed in zip(times, speeds)]
+                forecasts[venue_id] = {timestamp(t + "Z"): [number(hourly[f][i]) for f in fields]
+                                       for i, t in enumerate(times)}
             except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
                 reason = failure_reason(exc)
                 logging.warning("Open-Meteo forecast unavailable for venue %s: %s", venue_id, reason)
                 forecasts[venue_id] = reason
         forecast = forecasts[venue_id]
         if isinstance(forecast, str):
-            notices.append(f"Forecast wind unavailable for {label}: Open-Meteo {forecast}.")
+            notices.append(f"Forecast weather unavailable for {label}: Open-Meteo {forecast}.")
             continue
-        if forecast:
-            kickoff = timestamp(game["start_date"])
-            closest = min(forecast, key=lambda item: abs((item[0] - kickoff).total_seconds()))
-            if abs((closest[0] - kickoff).total_seconds()) <= 1800 and closest[1] is not None:
-                game["wind_speed"] = closest[1]
-                continue
-        notices.append(f"Forecast wind unavailable for {label}: Open-Meteo data missing or out of range.")
+        kickoff_hour = timestamp(game["start_date"]).replace(minute=0, second=0, microsecond=0)
+        values = forecast.get(kickoff_hour)
+        if values and all(value is not None for value in values):
+            game.update(zip(("temperature", "wind_speed", "wind_gusts", "precipitation_probability"), values))
+            game.pop("weather_unavailable")
+            continue
+        notices.append(f"Forecast weather unavailable for {label}: Open-Meteo data missing or out of range.")
 
 
 def lock_rows(rows, now):
@@ -927,6 +1150,7 @@ def main():
         venues = optional_cfbd("/venues", cfbd_key, notices)
         add_forecast_wind(model_games, venues, now, notices)
     rosters = {season: read_roster(season) for season in upcoming_seasons | manual_seasons}
+    collect_espn_injuries(model_games, rosters, notices)
     unprojected = []
     for game in games:
         if not game.get("start_date"):
