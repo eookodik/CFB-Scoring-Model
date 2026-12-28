@@ -19,15 +19,15 @@
     "start_et": "2026-12-28T14:00:00-05:00",
     "matchup": "Army at Virginia Tech",
     "market": "over",
-    "main_line": 44.5,
-    "buy_down_line": 41.5,
-    "projection": 52.5,
-    "edge": 8.0,
-    "odds": null,
+    "main_line": 38.5,
+    "buy_down_line": 35.5,
+    "projection": 50.5,
+    "edge": 12.0,
+    "odds": -114.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: high wind",
-    "updated_at": "2026-12-28T01:04:31.368415+00:00"
+    "reason": "Annapolis outdoor: 45\u00b0F, 19 mph wind, 93% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: total moved down, weather -2.0 pts",
+    "updated_at": "2026-12-28T18:50:46.796616+00:00"
   },
   {
     "sport": "CFB",
@@ -38,11 +38,11 @@
     "buy_down_line": 47.5,
     "projection": 52.58,
     "edge": 2.08,
-    "odds": null,
+    "odds": -112.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: slow-grinder matchup",
-    "updated_at": "2026-12-28T01:04:31.551346+00:00"
+    "reason": "San Diego outdoor: 68\u00b0F, 11 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup",
+    "updated_at": "2026-12-28T18:50:46.875972+00:00"
   },
   {
     "sport": "CFB",
@@ -53,11 +53,11 @@
     "buy_down_line": 44.5,
     "projection": 46.65,
     "edge": -0.85,
-    "odds": null,
+    "odds": -110.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: edge below play threshold",
-    "updated_at": "2026-12-28T01:04:31.770580+00:00"
+    "reason": "Birmingham outdoor: 48\u00b0F, 11 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold",
+    "updated_at": "2026-12-28T18:50:46.958166+00:00"
   },
   {
     "sport": "CFB",
@@ -68,11 +68,11 @@
     "buy_down_line": 48.5,
     "projection": 47.91,
     "edge": -3.59,
-    "odds": null,
+    "odds": 100.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: starting QB out",
-    "updated_at": "2026-12-28T01:04:31.953689+00:00"
+    "reason": "Orlando outdoor: 54\u00b0F, 8 mph wind, 0% precipitation chance; Oklahoma State QB opt out: unknown qb (-6.0 pt adj); Pass: starting QB out, replacement unverified",
+    "updated_at": "2026-12-28T18:50:47.083525+00:00"
   },
   {
     "sport": "CFB",
@@ -83,11 +83,11 @@
     "buy_down_line": 56.5,
     "projection": 57.63,
     "edge": -1.87,
-    "odds": null,
+    "odds": -115.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: edge below play threshold",
-    "updated_at": "2026-12-28T01:04:32.229096+00:00"
+    "reason": "Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold",
+    "updated_at": "2026-12-28T18:50:47.172587+00:00"
   },
   {
     "sport": "CFB",
@@ -98,26 +98,26 @@
     "buy_down_line": 46.5,
     "projection": 45.17,
     "edge": -4.33,
-    "odds": null,
+    "odds": -110.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: starting QB out",
-    "updated_at": "2026-12-28T01:04:32.353299+00:00"
+    "reason": "Jacksonville outdoor: 51\u00b0F, 6 mph wind, 0% precipitation chance; Louisville QB injury: unknown qb (-6.0 pt adj); Pass: starting QB out, replacement unverified",
+    "updated_at": "2026-12-28T18:50:47.238441+00:00"
   },
   {
     "sport": "CFB",
     "start_et": "2026-12-30T15:00:00-05:00",
     "matchup": "Penn State at Kentucky",
     "market": "over",
-    "main_line": 45.5,
-    "buy_down_line": 42.5,
+    "main_line": 44.5,
+    "buy_down_line": 41.5,
     "projection": 47.92,
-    "edge": 2.42,
-    "odds": null,
+    "edge": 3.42,
+    "odds": -115.0,
     "decision": "PLAY",
-    "tier": "LEAN",
-    "reason": "Weather and QB status unavailable; Play: +2.4 prior edge",
-    "updated_at": "2026-12-28T01:04:32.566651+00:00"
+    "tier": "STRONG LEAN",
+    "reason": "Nashville outdoor: 47\u00b0F, 2 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Play: +3.4 edge",
+    "updated_at": "2026-12-28T18:50:47.325852+00:00"
   },
   {
     "sport": "CFB",
@@ -128,11 +128,11 @@
     "buy_down_line": 56.5,
     "projection": 60.33,
     "edge": 0.83,
-    "odds": null,
+    "odds": -112.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: slow-grinder matchup",
-    "updated_at": "2026-12-28T01:04:32.693391+00:00"
+    "reason": "Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup",
+    "updated_at": "2026-12-28T18:50:47.397273+00:00"
   },
   {
     "sport": "CFB",
@@ -143,11 +143,11 @@
     "buy_down_line": 44.5,
     "projection": 49.13,
     "edge": 1.63,
-    "odds": null,
+    "odds": -105.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: slow-grinder matchup",
-    "updated_at": "2026-12-28T01:04:32.940523+00:00"
+    "reason": "Tampa outdoor: 60\u00b0F, 11 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup",
+    "updated_at": "2026-12-28T18:50:47.500265+00:00"
   },
   {
     "sport": "CFB",
@@ -158,26 +158,26 @@
     "buy_down_line": 45.5,
     "projection": 49.73,
     "edge": 1.23,
-    "odds": null,
+    "odds": -120.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: edge below play threshold",
-    "updated_at": "2026-12-28T01:04:33.073113+00:00"
+    "reason": "El Paso outdoor: 56\u00b0F, 3 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold",
+    "updated_at": "2026-12-28T18:50:47.585470+00:00"
   },
   {
     "sport": "CFB",
     "start_et": "2026-12-31T15:45:00-05:00",
     "matchup": "USC at Ole Miss",
     "market": "over",
-    "main_line": 64.5,
-    "buy_down_line": 61.5,
+    "main_line": 65.5,
+    "buy_down_line": 62.5,
     "projection": 61.23,
-    "edge": -3.27,
-    "odds": null,
+    "edge": -4.27,
+    "odds": -110.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: edge below play threshold",
-    "updated_at": "2026-12-28T01:04:33.202999+00:00"
+    "reason": "Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold",
+    "updated_at": "2026-12-28T18:50:47.651356+00:00"
   },
   {
     "sport": "CFB",
@@ -188,11 +188,11 @@
     "buy_down_line": 39.5,
     "projection": 33.37,
     "edge": -9.13,
-    "odds": null,
+    "odds": -110.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: starting QB out",
-    "updated_at": "2026-12-28T01:04:33.345331+00:00"
+    "reason": "Indoor dome; Missouri QB opt out: unknown qb (-6.0 pt adj); Baylor QB portal: unknown qb (-6.0 pt adj); Pass: starting QB out, replacement unverified",
+    "updated_at": "2026-12-28T18:50:47.721516+00:00"
   },
   {
     "sport": "CFB",
@@ -203,11 +203,11 @@
     "buy_down_line": 40.5,
     "projection": 46.68,
     "edge": 3.18,
-    "odds": null,
+    "odds": -115.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: slow-grinder matchup",
-    "updated_at": "2026-12-28T01:04:33.464829+00:00"
+    "reason": "Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup",
+    "updated_at": "2026-12-28T18:50:47.788156+00:00"
   },
   {
     "sport": "CFB",
@@ -218,26 +218,26 @@
     "buy_down_line": 46.5,
     "projection": 52.96,
     "edge": 3.46,
-    "odds": null,
+    "odds": -110.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: slow-grinder matchup",
-    "updated_at": "2026-12-28T01:04:33.678481+00:00"
+    "reason": "Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup",
+    "updated_at": "2026-12-28T18:50:47.852197+00:00"
   },
   {
     "sport": "CFB",
     "start_et": "2027-01-01T20:00:00-05:00",
     "matchup": "Texas at Wake Forest",
     "market": "over",
-    "main_line": 50.5,
-    "buy_down_line": 47.5,
-    "projection": 53.19,
-    "edge": 2.69,
-    "odds": null,
+    "main_line": 46.5,
+    "buy_down_line": 43.5,
+    "projection": 51.19,
+    "edge": 4.69,
+    "odds": -112.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: slow-grinder matchup",
-    "updated_at": "2026-12-28T01:04:33.891017+00:00"
+    "reason": "Pasadena outdoor: 57\u00b0F, 17 mph wind, 97% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup, weather -2.0 pts",
+    "updated_at": "2026-12-28T18:50:47.926253+00:00"
   },
   {
     "sport": "CFB",
@@ -246,13 +246,13 @@
     "market": "over",
     "main_line": 37.5,
     "buy_down_line": 34.5,
-    "projection": 43.39,
-    "edge": 5.89,
-    "odds": null,
+    "projection": 40.89,
+    "edge": 3.39,
+    "odds": -110.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: slow-grinder matchup",
-    "updated_at": "2026-12-28T01:04:34.024133+00:00"
+    "reason": "Orlando outdoor: 65\u00b0F, 4 mph wind, 1% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup",
+    "updated_at": "2026-12-28T18:50:47.986738+00:00"
   },
   {
     "sport": "CFB",
@@ -263,11 +263,11 @@
     "buy_down_line": 52.5,
     "projection": 57.55,
     "edge": 2.05,
-    "odds": null,
+    "odds": -106.0,
     "decision": "PLAY",
     "tier": "LEAN",
-    "reason": "Weather and QB status unavailable; Play: +2.0 prior edge",
-    "updated_at": "2026-12-28T01:04:34.151733+00:00"
+    "reason": "University Park outdoor: 71\u00b0F, 13 mph wind, 11% precipitation chance; No starting QB absence recorded (feed may be incomplete); Play: +2.0 edge",
+    "updated_at": "2026-12-28T18:50:48.073328+00:00"
   },
   {
     "sport": "CFB",
@@ -276,13 +276,13 @@
     "market": "over",
     "main_line": 44.5,
     "buy_down_line": 41.5,
-    "projection": 47.06,
-    "edge": 2.56,
-    "odds": null,
+    "projection": 45.06,
+    "edge": 0.56,
+    "odds": -110.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: high wind",
-    "updated_at": "2026-12-28T01:04:34.329006+00:00"
+    "reason": "Tucson outdoor: 57\u00b0F, 21 mph wind, 65% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: low projected team scoring, weather -2.0 pts",
+    "updated_at": "2026-12-28T18:50:48.151592+00:00"
   },
   {
     "sport": "CFB",
@@ -293,10 +293,10 @@
     "buy_down_line": 49.5,
     "projection": 53.26,
     "edge": 0.76,
-    "odds": null,
+    "odds": -104.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather and QB status unavailable; Pass: edge below play threshold",
-    "updated_at": "2026-12-28T01:04:34.451113+00:00"
+    "reason": "Memphis outdoor: 58\u00b0F, 5 mph wind, 4% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold",
+    "updated_at": "2026-12-28T18:50:48.217553+00:00"
   }
 ]
