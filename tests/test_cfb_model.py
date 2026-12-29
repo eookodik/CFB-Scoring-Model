@@ -13,6 +13,19 @@ import grade_cfb
 from scripts import cfb_model as model
 
 
+def models_for(*teams, points=28):
+    league = {"ppd": 2.5, "ypp": 6.0, "plays": 70.0, "drives": 12.0}
+    return {model.key(team): {"offense": {"ppd": points / 12, "ypp": 6.0},
+                              "defense": {"ppd": 2.5, "ypp": 6.0},
+                              "plays": 70.0, "drives": 12.0, "league": league}
+            for team in teams}
+
+
+def fixture_models(games, drives, normalize, cutoff):
+    teams = {game[side] for game in games for side in ("home_team", "away_team") if game.get(side)}
+    return models_for(*teams)
+
+
 class ModelTests(unittest.TestCase):
     def setUp(self):
         patcher = patch.object(model, "collect_espn_injuries")
@@ -123,6 +136,11 @@ class ModelTests(unittest.TestCase):
                 return [{"id": f"{i}-{team}", "gameId": i, "driveId": team, "offense": team,
                          "defense": other, "playType": "Passing Touchdown", "yardsGained": 20,
                          "yardsToGoal": 20, "scoring": True} for team, other in [("A", "B"), ("B", "A")]]
+            if path == "/drives" and params["seasonType"] == "regular":
+                return [{"gameId": i, "offense": team, "defense": other, "startPeriod": 1,
+                         "plays": 7, "yards": 42, "startOffenseScore": 0, "endOffenseScore": 3}
+                        for i in range(1, 6) for team, other in [("A", "B"), ("B", "A")]
+                        for _ in range(10)]
             if path == "/ratings/sp":
                 return [{"team": team, "offense": {"rating": 20}, "defense": {"rating": 20}}
                         for team in ("A", "B")]
@@ -153,23 +171,25 @@ class ModelTests(unittest.TestCase):
                 model.main()
             with (path / "log.csv").open() as file:
                 row = next(csv.DictReader(file))
-            self.assertEqual((row["projection"], row["style_adjustment"], row["roster_adjustment"],
-                              row["chunk_adjustment"]), ("54.0", "2.5", "0.0", ""))
+            self.assertGreater(float(row["projection"]), 60)
+            self.assertEqual((row["style_adjustment"], row["roster_adjustment"]), ("", "0.0"))
             self.assertNotIn("[BOOST:", row["reason_tags"])
             self.assertNotIn("QB_QUESTIONABLE", row["flags"])
 
-    def test_style_applies_after_baseline_and_is_frozen_at_kickoff(self):
+    def test_explosive_scaling_is_frozen_at_kickoff(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
                 "home_team": "A", "away_team": "B"}
         event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
             {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
                                             {"name": "Under", "point": 50}]}]}]}
         before = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
-        row = model.update_game(game, None, event, {"a": 28, "b": 28}, [], before, style=2.5)
-        self.assertEqual((row["raw_total"], row["projection"], row["style_adjustment"]), (56, 54, 2.5))
+        profiles = {"home": {"explosive": .20}, "away": {"explosive_allowed": .20}}
+        row = model.update_game(game, None, event, models_for("A", "B"), [], before, profiles=profiles)
+        baseline = model.update_game(game, None, event, models_for("A", "B"), [], before)
+        self.assertGreater(row["projection"], baseline["projection"])
         locked = model.update_game(game, row, event, {}, [], datetime(2026, 9, 1, 20, tzinfo=timezone.utc),
-                                   style=-2.5)
-        self.assertEqual((locked["projection"], locked["style_adjustment"]), (54, 2.5))
+                                   profiles={"home": {"explosive": 0}})
+        self.assertEqual(locked["projection"], row["projection"])
 
     def test_questionable_qb_only_overridden_by_same_confirmed_active_starter(self):
         game = {"id": 1, "start_date": "2026-09-05T20:00:00Z", "home_team": "A", "away_team": "B"}
@@ -192,114 +212,67 @@ class ModelTests(unittest.TestCase):
                 return model.confirmed_starting_qbs(game, roster, now, [])
         confirmed = verify(entry)
         self.assertEqual(confirmed, {("a", "johnsmith")})
-        self.assertEqual(model.roster_effect(["A", "B"], roster, confirmed), (0, set()))
+        self.assertEqual(model.team_roster_adjustments(game, roster, confirmed)[0], {"home": 0, "away": 0})
         for item, name in [(entry, "Other Player"),
                            ({"playerId": 10, "active": False, "starter": True}, "John Smith"),
                            ({"playerId": 10, "active": True, "starter": False}, "John Smith")]:
             self.assertEqual(verify(item, name), set())
-        self.assertEqual(model.roster_effect(["A", "B"], roster), (-3, {"QB_QUESTIONABLE"}))
-        self.assertEqual(model.tier(4, {"QB_QUESTIONABLE"}), "TOP PRIORITY")
+        self.assertEqual(model.team_roster_adjustments(game, roster, set())[0], {"home": 0, "away": 0})
         out = dict(roster[0], status="OUT")
-        self.assertIn("QB_OUT", model.roster_effect(["A"], [out], confirmed)[1])
+        self.assertEqual(model.team_roster_adjustments(game, [out], confirmed)[0]["home"], -8)
         notices = []
         with patch.object(model, "fetch", side_effect=requests.ConnectionError):
             self.assertEqual(model.confirmed_starting_qbs(game, roster, now, notices), set())
         self.assertTrue(any("questionable adjustment retained" in notice for notice in notices))
 
-    def test_replacement_qb_requires_starts_attempts_and_td_int_ratio(self):
-        good = {"repl_games_started": "6", "repl_pass_attempts": "120", "repl_td_int_ratio": "1.2"}
-        self.assertTrue(model.replacement_qb_verified(good))
-        for field, bad in (("repl_games_started", "5"), ("repl_pass_attempts", "119"),
-                           ("repl_td_int_ratio", "1.1")):
-            self.assertFalse(model.replacement_qb_verified({**good, field: bad}))
+    def test_replacement_qb_can_qualify_by_starts_or_passing_stats(self):
+        self.assertTrue(model.replacement_qb_verified({"repl_games_started": "5"}))
+        self.assertTrue(model.replacement_qb_verified({"repl_pass_attempts": "80", "repl_td_int_ratio": "1.25"}))
+        self.assertFalse(model.replacement_qb_verified({"repl_games_started": "4", "repl_pass_attempts": "79",
+                                                        "repl_td_int_ratio": "1.25"}))
         self.assertFalse(model.replacement_qb_verified({}))
-        row = {"team": "A", "player": "Q", "position": "QB", "status": "OUT", "point_adj": "-6"}
-        self.assertIn("QB_OUT", model.roster_effect(["A"], [row])[1])
-        flags = model.roster_effect(["A"], [{**row, **good}])[1]
-        self.assertNotIn("QB_OUT", flags)
+        self.assertEqual(model.replacement_qb_tier({"repl_stars": 4}), "TIER_2")
 
-    def test_grinder_blocks_and_thresholds(self):
-        slow = {"ppg_allowed_season": 20, "plays_pg": 65, "explosive": .09}
-        fast = {"ppg_allowed_season": 30, "plays_pg": 70, "explosive": .15, "success": .5}
-        self.assertIn("Slow Grinder", model.grinder_tag(slow, slow, -3, set()))
-        self.assertIsNone(model.grinder_tag(fast, fast, -3, set()))
-        paced = {"ppg_allowed_season": 30, "plays_pg": 65, "explosive": .10}
-        self.assertIn("plays/min", model.grinder_tag(paced, paced, None, set()))
-        trap = {**fast, "success": .37}
-        self.assertIn("run-out", model.grinder_tag(fast, trap, -14, set()))
-        self.assertIsNone(model.grinder_tag(fast, trap, -13.5, set()))
-        self.assertIn("run-out", model.grinder_tag(fast, fast, -14, {"away"}))
+    def test_slow_pace_and_explosiveness_scale_without_blocking(self):
+        slow = models_for("A", "B")
+        slow["a"]["plays"] = slow["b"]["plays"] = 65
+        faster = models_for("A", "B")
+        faster["a"]["plays"] = faster["b"]["plays"] = 66
+        low = {"explosive": .10, "explosive_allowed": .10}
+        high = {"explosive": .11, "explosive_allowed": .11}
+        a = model.continuous.project(slow["a"], slow["b"], low, low)
+        b = model.continuous.project(faster["a"], faster["b"], high, high)
+        self.assertLess(sum(a), sum(b))
+        self.assertLess(sum(b) - sum(a), 3)
 
-    def test_chunk_boost_and_matchup_filters(self):
-        offense = {"explosive": .15, "ypa": 8.5, "ppg_allowed_season": 30}
-        weak = {"explosive": .12, "ypa": 6.0, "ypa_allowed_l4": 8.5, "ppg_allowed_season": 30,
-                "plays_pg": 75}
-        self.assertEqual(model.chunk_boost(offense, weak, 0, True, -7), 0)
-        self.assertEqual(model.chunk_boost(offense, weak, 2, True, -7), 4.0)
-        self.assertEqual(model.chunk_boost(offense, weak, 0, False, -7), 0)
-        self.assertEqual(model.chunk_boost(offense, weak, 0, True, -17.5), 0)
+    def test_defensive_attrition_boosts_opponent_and_caps(self):
         game = {"home_team": "A", "away_team": "B"}
-        # A ~14.6 point underdog is allowed only because the favorite's chunk boost overrides the floor.
-        boost, _, tags, blocks, _ = model.matchup_filters(
-            game, -10, 36, {"home": offense, "away": weak},
-            [{"team": "B", "position": "CB"}, {"team": "B", "position": "S"}], None)
-        self.assertTrue(boost and not blocks)
-        _, _, _, blocks, _ = model.matchup_filters(
-            game, -10, 36, {"home": weak, "away": weak}, [], None)
-        self.assertEqual([b[0] for b in blocks], ["BLOCKED_TWO_SIDED"])
+        missing = [{"team": "B", "position": p, "status": "OUT"}
+                   for p in ("CB", "S", "EDGE", "CB", "S")]
+        adjustments, _ = model.team_roster_adjustments(game, missing, set())
+        self.assertEqual(adjustments["home"], 5.5)
+        self.assertEqual(adjustments["away"], 0)
 
-    def test_unproven_backup_blocked_unless_opponent_boosted(self):
+    def test_unproven_qb_reduces_own_projection_without_block(self):
         game = {"home_team": "A", "away_team": "B"}
-        out = [{"team": "B", "player": "Q", "position": "QB", "status": "OUT", "point_adj": "-6"}]
-        offense = {"explosive": .15, "ypa": 8.5, "ppg_allowed_season": 30, "def_rank": 80}
-        plain = {"explosive": .12, "ypa": 6.0, "ppg_allowed_season": 30, "def_rank": 80}
-        _, _, _, blocks, _ = model.matchup_filters(game, -3, 56, {"home": plain, "away": plain}, out, None)
-        self.assertIn("BLOCKED_LOW_CEILING_QB", [b[0] for b in blocks])
-        leaky = {**plain, "ypa_allowed_l4": 8.5}
-        out += [{"team": "B", "position": "CB"}, {"team": "B", "position": "S"}]
-        _, _, _, blocks, _ = model.matchup_filters(game, -3, 56, {"home": offense, "away": leaky}, out, None)
-        self.assertEqual(blocks, [])
-        top = {**offense, "def_rank": 10}
-        _, _, _, blocks, _ = model.matchup_filters(game, -3, 56, {"home": top, "away": leaky}, out, None)
-        self.assertEqual(blocks, [])
+        roster = [{"team": "B", "position": "QB", "status": "OUT"}]
+        self.assertEqual(model.team_roster_adjustments(game, roster, set())[0]["away"], -8)
 
     def test_season_rollover_in_eastern_time(self):
         self.assertEqual(model.season_year(datetime(2027, 8, 1, 3, 59, tzinfo=timezone.utc)), 2026)
         self.assertEqual(model.season_year(datetime(2027, 8, 1, 4, tzinfo=timezone.utc)), 2027)
 
-    def test_blending_uses_cfbd_fields_and_last_four(self):
-        games, advanced = [], []
-        for i in range(5):
-            games.append({"id": i, "completed": True, "start_date": f"2026-09-0{i+1}",
-                          "home_team": "A", "away_team": "B"})
-            advanced.append({"gameId": i, "team": "A", "opponent": "B",
-                             "offense": {"ppa": i / 10, "successRate": .4, "explosiveness": 1.2, "plays": 70},
-                             "defense": {"ppa": 0, "successRate": .4, "explosiveness": 1.2}})
-        sp = [{"team": "A", "offense": {"rating": 20}, "defense": {"rating": 20}}]
-        returning = [{"team": "A", "percentPPA": .6}]
-        early = model.team_models(games[:2], advanced, sp, returning)["a"]
-        self.assertAlmostEqual(early, .5 * 38.3 + .5 * 28.6)
-        late = model.team_models(games, advanced, sp, returning)["a"]
-        self.assertAlmostEqual(late, .65 * 30.4 + .35 * 31)
-        self.assertNotIn("a", model.team_models(games, advanced[:3], sp, returning))
-
-    def test_guardrails_and_roster(self):
+    def test_roster_adjustments_are_team_specific(self):
+        game = {"home_team": "A", "away_team": "B"}
         entries = [
-            {"team": "A", "position": "QB", "point_adj": "-6"},
-            {"team": "A", "position": "CB", "point_adj": "1.25"},
-            {"team": "A", "position": "EDGE", "point_adj": "1", "games_missed_prior": "3"},
-            {"team": "A", "position": "WR", "point_adj": "-1.5", "games_missed_prior": "2"},
-            {"team": "A", "position": "COACH", "point_adj": "-0.5"},
-            {"team": "C", "position": "QB", "point_adj": "-6"},
+            {"team": "A", "position": "QB", "status": "OUT", "repl_stars": 4},
+            {"team": "A", "position": "CB", "status": "OUT"},
+            {"team": "A", "position": "WR", "status": "OUT", "touch_share": "", "target_share": ".25"},
+            {"team": "A", "position": "RB", "status": "OUT", "touch_share": ".20"},
+            {"team": "C", "position": "QB", "status": "OUT"},
         ]
-        adjustment, flags = model.roster_effect(["A", "B"], entries)
-        self.assertEqual(adjustment, -6.75)
-        self.assertEqual(flags, {"QB_OUT", "COACH_OUT", "STARTER_OUT"})
-        for edge, expected in [(1.49, "PASS"), (1.5, "LEAN"), (2.5, "STRONG LEAN"), (3.5, "TOP PRIORITY")]:
-            self.assertEqual(model.tier(edge, set()), expected)
-            self.assertEqual(model.tier(edge, {"COACH_OUT", "STARTER_OUT"}), expected)
-            self.assertEqual(model.tier(edge, {"HIGH_WIND"}), expected)
-            self.assertEqual(model.tier(edge, {"QB_OUT"}), "PASS")
+        adjustment, _ = model.team_roster_adjustments(game, entries, set())
+        self.assertEqual(adjustment, {"home": -4.5, "away": 1.2})
 
     def test_roster_statuses_and_optional_missed_column(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -308,30 +281,24 @@ class ModelTests(unittest.TestCase):
                             "2026,A,QB,PORTAL,-6\n2026,A,EDGE,INJURY,1.25\n"
                             "2026,A,WR,ACTIVE,-1\n")
             with patch.object(model, "ROSTER", path):
-                adjustment, flags = model.roster_effect(["A"], model.read_roster(2026))
-            self.assertEqual(adjustment, -4.75)
-            self.assertEqual(flags, {"STARTER_OUT", "QB_OUT"})
+                roster = model.read_roster(2026)
+            self.assertEqual([r["status"] for r in roster], ["PORTAL", "INJURY"])
+            adjustment, _ = model.team_roster_adjustments({"home_team": "A", "away_team": "B"}, roster, set())
+            self.assertEqual(adjustment, {"home": -8, "away": 1.2})
 
-    def test_long_absence_is_discounted_but_still_blocks_for_starting_qb(self):
-        roster = [{"team": "A", "position": "QB", "point_adj": "-6", "games_missed_prior": "3"},
-                  {"team": "A", "position": "HC", "point_adj": "-1.5", "games_missed_prior": "3"}]
-        adjustment, flags = model.roster_effect(["A"], roster)
-        self.assertEqual(adjustment, -1.5)
-        self.assertEqual(flags, {"STARTER_OUT", "QB_OUT", "COACH_OUT"})
+    def test_qb_adjustment_is_continuous_within_tier(self):
+        inexperienced = model.replacement_adjustment({"repl_games_started": 0})
+        experienced = model.replacement_adjustment({"repl_games_started": 4})
+        self.assertLess(inexperienced, experienced)
+        self.assertEqual(model.replacement_qb_tier({"repl_games_started": 4}), "TIER_3")
 
     def test_buy_down_tier_thresholds_and_guardrails(self):
-        cases = [
-            (-0.01, 4.5, "PASS"), (0.0, 3.49, "PASS"),
-            (0.0, 3.5, "STRONG LEAN"), (1.49, 4.49, "STRONG LEAN"),
-            (1.5, 4.5, "TOP PRIORITY"), (2.5, 3.0, "STRONG LEAN"),
-            (3.5, 3.0, "TOP PRIORITY"),
-        ]
-        for edge, buy_down_edge, expected in cases:
-            with self.subTest(edge=edge, buy_down_edge=buy_down_edge):
-                self.assertEqual(model.tier(edge, set(), True, buy_down_edge), expected)
-        for flag in model.BLOCKING:
-            self.assertEqual(model.tier(5, {flag}, True, 8), "PASS")
-        self.assertEqual(model.tier(1.5, set(), False, 4.5), "LEAN")
+        cases = [(.58, .06, "TOP PRIORITY"), (.579, .06, "STRONG LEAN"),
+                 (.55, .035, "STRONG LEAN"), (.55, .0349, "PASS"),
+                 (.549, .2, "PASS"), (.9, None, "PASS")]
+        for win, edge, expected in cases:
+            with self.subTest(win=win, edge=edge):
+                self.assertEqual(model.continuous.tier(win, edge), expected)
 
     def test_buy_down_requires_exact_alternate_from_same_book(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
@@ -342,41 +309,34 @@ class ModelTests(unittest.TestCase):
         now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
         def alternate(book, point):
             return {"bookmakers": [{"key": book, "markets": [
-                {"key": "alternate_totals", "outcomes": [{"name": "Over", "point": point}]}]}]}
+                {"key": "alternate_totals", "outcomes": [{"name": "Over", "point": point, "price": -110}]}]}]}
 
-        for alt, availability, expected, flags in [
-                (None, "unknown", "LEAN", ""),
-                (alternate("y", 47), "no", "LEAN", ""),
-                (alternate("x", 46.5), "no", "LEAN", ""),
-                (alternate("x", 47), "yes", "TOP PRIORITY", "BUY-DOWN")]:
+        for alt, availability in [(None, "unknown"), (alternate("y", 47), "no"),
+                                  (alternate("x", 46.5), "no"), (alternate("x", 47), "yes")]:
             with self.subTest(alt=alt):
-                row = model.update_game(game, None, event, {"a": 28, "b": 28}, [], now, alt)
-                self.assertEqual((row["edge"], row["buydown_edge"]), (1.5, 4.5))
-                self.assertEqual((row["alternate_available"], row["tier"], row["flags"]),
-                                 (availability, expected, flags))
-        row = model.update_game(game, None, event, {"a": 26, "b": 26}, [], now, alternate("x", 47))
-        self.assertEqual((row["edge"], row["tier"], row["flags"]), (0.5, "STRONG LEAN", "BUY-DOWN"))
-        row = model.update_game(game, None, event, {"a": 32, "b": 32}, [], now, alternate("x", 47))
-        self.assertEqual((row["tier"], row["flags"]), ("TOP PRIORITY", ""))
+                row = model.update_game(game, None, event, models_for("A", "B"), [], now, alt)
+                self.assertEqual(row["buydown_total"], 47)
+                self.assertEqual(row["alternate_available"], availability)
+                if availability == "yes":
+                    self.assertEqual(row["odds"], -110)
+                    self.assertEqual(row["tier"], "TOP PRIORITY")
+                else:
+                    self.assertEqual(row["tier"], "PASS")
+                    self.assertEqual(row["edge"], "")
 
-    def test_coach_and_starters_adjust_projection_before_tiering(self):
+    def test_roster_adjustments_apply_before_probability_grading(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
                 "home_team": "A", "away_team": "B"}
         event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
             {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
                                             {"name": "Under", "point": 50}]}]}]}
         now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
-        for points, expected_tier, projection in [("-1.5", "STRONG LEAN", 53.4),
-                                                  ("-0.5", "TOP PRIORITY", 54.4)]:
-            roster = [{"team": "A", "position": "HC", "point_adj": points}]
-            row = model.update_game(game, None, event, {"a": 34.8, "b": 34.8}, roster, now)
-            self.assertEqual((row["projection"], row["tier"]), (projection, expected_tier))
-            self.assertEqual(row["flags"], "COACH_OUT")
-        roster = [{"team": "A", "position": "WR", "point_adj": "-1", "games_missed_prior": "3"}]
-        row = model.update_game(game, None, event, {"a": 34.8, "b": 34.8}, roster, now)
-        self.assertEqual(row["projection"], 54.9)
-        self.assertEqual(row["roster_adjustment"], 0)
-        self.assertEqual(row["flags"], "STARTER_OUT")
+        base = model.update_game(game, None, event, models_for("A", "B"), [], now)
+        roster = [{"team": "A", "position": "WR", "status": "OUT", "target_share": ".25"}]
+        row = model.update_game(game, None, event, models_for("A", "B"), roster, now)
+        self.assertEqual(row["home_projection"], base["home_projection"] - 1.5)
+        self.assertEqual(row["away_projection"], base["away_projection"])
+        self.assertLess(row["win_pct"], base["win_pct"])
 
     def test_lock_preserves_decision_and_grades(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
@@ -388,11 +348,10 @@ class ModelTests(unittest.TestCase):
                      {"key": "spreads", "outcomes": [{"name": "A Tigers", "point": -21}]}]}]}
         before = datetime(2026, 9, 1, 19, tzinfo=timezone.utc)
         self.assertEqual(model.match_event(game, [event]), event)
-        row = model.update_game(game, None, event, {"a": 35, "b": 35}, [], before)
-        self.assertEqual(row["projection"], 52.9)
+        row = model.update_game(game, None, event, models_for("A", "B", points=35), [], before)
+        self.assertEqual(row["projection"], 67.9)
         self.assertEqual(row["tier"], "PASS")
-        self.assertIn("WEATHER_PENALTY", row["flags"])
-        self.assertIn("BLOWOUT", row["flags"])
+        self.assertNotIn("BLOWOUT", row["flags"])
         self.assertEqual(row["buydown_total"], 47)
         game.update(completed=True, home_points=24, away_points=26)
         event["bookmakers"][0]["markets"][0]["outcomes"][0]["point"] = 99
@@ -411,12 +370,12 @@ class ModelTests(unittest.TestCase):
             return {"home_team": "A", "bookmakers": [{"key": book, "markets": [
                 {"key": "totals", "outcomes": [{"name": "Over", "point": total}, {"name": "Under", "point": total}]}]}]}
         now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
-        row = model.update_game(game, None, event(55), {"a": 36, "b": 36}, [], now)
-        same = model.update_game(game, row, event(50, "other"), {"a": 36, "b": 36}, [], now)
+        row = model.update_game(game, None, event(55), models_for("A", "B", points=36), [], now)
+        same = model.update_game(game, row, event(50, "other"), models_for("A", "B", points=36), [], now)
         self.assertEqual(same["current_total"], 55)
-        changed = model.update_game(game, row, event(53.5), {"a": 36, "b": 36}, [], now)
+        changed = model.update_game(game, row, event(53.5), models_for("A", "B", points=36), [], now)
         self.assertEqual(changed["open_total"], 55)
-        self.assertIn("ANTI_STEAM", changed["flags"])
+        self.assertNotIn("ANTI_STEAM", changed["flags"])
         self.assertEqual(changed["tier"], "PASS")
 
     def test_earlier_rescheduled_kickoff_locks_existing_snapshot(self):
@@ -425,7 +384,7 @@ class ModelTests(unittest.TestCase):
         event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
             {"key": "totals", "outcomes": [{"name": "Over", "point": 50}, {"name": "Under", "point": 50}]}]}]}
         before = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
-        row = model.update_game(game, None, event, {"a": 35, "b": 35}, [], before)
+        row = model.update_game(game, None, event, models_for("A", "B", points=35), [], before)
         game["start_date"] = "2026-09-01T19:00:00Z"
         locked = model.update_game(game, row, event, {}, [], datetime(2026, 9, 1, 19, tzinfo=timezone.utc))
         self.assertIn("GAME_LOCK", locked["flags"])
@@ -454,6 +413,7 @@ class ModelTests(unittest.TestCase):
                                 ROSTER=path / "roster.csv", datetime=Clock), \
                  patch.dict(os.environ, {"CFBD_API_KEY": "test", "ODDS_API_KEY": "test"}), \
                  patch.object(model, "cfbd", side_effect=cfbd) as cfbd_mock, \
+                 patch.object(model.continuous, "efficiency_models", side_effect=fixture_models), \
                  patch.object(model, "fetch", return_value={"hourly": {
                      "time": ["2026-09-05T20:00"], "wind_speed_10m": [18], "wind_gusts_10m": [25],
                      "temperature_2m": [70], "precipitation_probability": [0]}}) as forecast, \
@@ -462,12 +422,12 @@ class ModelTests(unittest.TestCase):
                 with (path / "log.csv").open() as f:
                     row = next(csv.DictReader(f))
                 self.assertEqual(row["home_team"], "A")
-                self.assertEqual(row["projection"], "54.4")
-                self.assertEqual(row["tier"], "TOP PRIORITY")
-                self.assertIn("WEATHER_PENALTY", row["flags"])
-                parsed = grade_cfb.report_rows((path / "report.md").read_text(),
-                                               datetime(2026, 9, 1, tzinfo=timezone.utc), "test")
-                self.assertEqual(parsed[0]["tier"], "TOP PRIORITY")
+                self.assertEqual(row["projection"], "53.9")
+                self.assertEqual(row["tier"], "PASS")
+                self.assertIn("ALT_PRICE_UNAVAILABLE", row["flags"])
+                parsed = grade_cfb.csv_rows((path / "log.csv").read_text(),
+                                            datetime(2026, 9, 1, tzinfo=timezone.utc), "test")
+                self.assertEqual(parsed[0]["tier"], "PASS")
                 self.assertEqual(forecast.call_args.args[1]["wind_speed_unit"], "mph")
                 self.assertTrue(all(call.args[0] not in {"/games/weather", "/player/portal"}
                                     for call in cfbd_mock.call_args_list))
@@ -511,21 +471,20 @@ class ModelTests(unittest.TestCase):
             row = entries[player]
             self.assertEqual((row["position"], float(row["point_adj"]), row["games_missed_prior"]),
                              (position, points, "0"))
-        adjustment, flags = model.roster_effect(["Alabama", "Cincinnati"], roster)
-        self.assertEqual(adjustment, -1.25)
-        self.assertEqual(flags, {"STARTER_OUT", "COACH_OUT"})
+        adjustment, _ = model.team_roster_adjustments(
+            {"home_team": "Alabama", "away_team": "Cincinnati"}, roster, set())
+        self.assertEqual(adjustment, {"home": 0, "away": 2.4})
 
     def test_cfp_roster_including_nonstarting_qb(self):
         roster = model.read_roster(2026)
-        adjustment, flags = model.roster_effect(["BYU", "Indiana"], roster)
-        self.assertEqual(adjustment, 2.0)
-        self.assertEqual(flags, {"STARTER_OUT"})
-        adjustment, flags = model.roster_effect(["Tennessee", "Iowa"], roster)
-        self.assertEqual(adjustment, -2.75)
-        self.assertEqual(flags, {"STARTER_OUT"})
-        self.assertEqual(model.tier(2.5, flags), "STRONG LEAN")
+        adjustment, _ = model.team_roster_adjustments({"home_team": "BYU", "away_team": "Indiana"}, roster, set())
+        self.assertEqual(adjustment, {"home": 1.2, "away": 1.2})
+        adjustment, _ = model.team_roster_adjustments({"home_team": "Tennessee", "away_team": "Iowa"}, roster, set())
+        self.assertEqual(adjustment, {"home": 0, "away": 1.2})
         with self.assertRaises(ValueError):
-            model.roster_effect(["A"], [{"team": "A", "position": "QB", "starting_qb": "maybe"}])
+            model.team_roster_adjustments({"home_team": "A", "away_team": "B"},
+                                          [{"team": "A", "position": "QB", "status": "OUT",
+                                            "starting_qb": "maybe"}], set())
 
     def test_upcoming_window_and_chronological_report(self):
         starts = ["2026-12-24T05:00:00Z", "2026-12-16T05:00:00Z",
@@ -554,18 +513,22 @@ class ModelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
-                                ROSTER=path / "roster.csv", datetime=Clock), \
+                                ROSTER=path / "roster.csv", MANUAL_SLATE=path / "none.csv", datetime=Clock), \
                  patch.dict(os.environ, {"CFBD_API_KEY": "cfbd", "ODDS_API_KEY": " ",
                                          "THE_ODDS_API_KEY": " fallback "}, clear=True), \
                  patch.object(model, "cfbd", side_effect=cfbd), \
+                 patch.object(model.continuous, "efficiency_models", side_effect=fixture_models), \
                  patch.object(model, "odds", side_effect=lambda path, *a, **k: events if path == "/odds" else {}) as odds:
                 model.main()
                 with (path / "log.csv").open() as f:
                     self.assertEqual({row["game_id"] for row in csv.DictReader(f)}, {"0", "1", "2"})
                 report = (path / "report.md").read_text()
-                self.assertLess(report.index("| Away 1 at Home 1 |"), report.index("| Away 0 at Home 0 |"))
-                self.assertLess(report.index("| Away 0 at Home 0 |"), report.index("| Away 2 at Home 2 |"))
+                self.assertIn("| Away 1 at Home 1 |", report)
+                self.assertNotIn("| Away 0 at Home 0 |", report)
+                self.assertNotIn("| Away 2 at Home 2 |", report)
                 self.assertNotIn("Away 3 at Home 3", report)
+                slate = json.loads((path / "daily_slate.json").read_text())
+                self.assertEqual([r["game_id"] for r in slate], ["1", "0", "2"])
                 self.assertEqual(odds.call_args_list[0].args[1], "fallback")
 
     def test_api_status_reasons_preserve_lines_without_exposing_keys(self):
@@ -591,15 +554,17 @@ class ModelTests(unittest.TestCase):
                 model.save_log({"1": {"game_id": "1", "year": "2026", "kickoff": game["startDate"],
                                       "home_team": "A", "away_team": "B", "current_total": "50",
                                       "flags": ""}})
-                model.main()
+                with self.assertLogs(level="WARNING") as logs:
+                    model.main()
                 report = (path / "report.md").read_text()
-                self.assertIn("Odds unavailable (HTTP 401); existing lines preserved.", report)
+                self.assertTrue(any("Odds unavailable (HTTP 401)" in line for line in logs.output))
                 self.assertNotIn("secret", report)
+                self.assertNotIn("secret", str(logs.output))
                 self.assertEqual(model.read_log()["1"]["current_total"], "50")
                 self.assertEqual(odds.call_args.args[1], "secret-odds")
-                model.main()
-                self.assertIn("Odds returned an empty list; existing lines preserved.",
-                              (path / "report.md").read_text())
+                with self.assertLogs(level="WARNING") as logs:
+                    model.main()
+                self.assertTrue(any("Odds returned an empty list" in line for line in logs.output))
 
     def test_upcoming_window_crosses_season_boundary(self):
         game = {"id": 8, "season": 2027, "startDate": "2027-08-02T20:00:00Z",
@@ -623,13 +588,15 @@ class ModelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             with patch.multiple(model, LOG=path / "log.csv", REPORT=path / "report.md",
-                                ROSTER=path / "roster.csv", datetime=Clock), \
+                                ROSTER=path / "roster.csv", MANUAL_SLATE=path / "none.csv", datetime=Clock), \
                  patch.dict(os.environ, {"CFBD_API_KEY": "cfbd", "ODDS_API_KEY": "odds"}, clear=True), \
                  patch.object(model, "cfbd", side_effect=cfbd), \
+                 patch.object(model.continuous, "efficiency_models", side_effect=fixture_models), \
                  patch.object(model, "odds", side_effect=lambda path, *a, **k: [event] if path == "/odds" else {}):
                 model.main()
                 self.assertEqual(model.read_log()["8"]["year"], "2027")
-                self.assertIn("B at A", (path / "report.md").read_text())
+                self.assertNotIn("B at A", (path / "report.md").read_text())
+                self.assertEqual(json.loads((path / "daily_slate.json").read_text())[0]["matchup"], "B at A")
 
     def test_posted_games_without_models_or_lines_are_visible_but_not_logged(self):
         games = [{"id": i, "season": 2026, "startDate": f"2026-12-{16 + i}T20:00:00Z",
@@ -656,11 +623,12 @@ class ModelTests(unittest.TestCase):
                  patch.object(model, "odds", return_value=events):
                 model.main()
                 report = (path / "report.md").read_text()
-                self.assertIn("Away 0 at Home 0 | — / 50.0", report)
-                self.assertIn("NO MODEL", report)
-                self.assertIn("Away 1 at Home 1 | — / —", report)
-                self.assertIn("NO LINE", report)
+                self.assertIn("Away 0 at Home 0", report)
+                self.assertIn("Away 1 at Home 1", report)
+                self.assertEqual(report.count("Pass: model or paired total unavailable."), 2)
                 self.assertEqual(model.read_log(), {})
+                slate = json.loads((path / "daily_slate.json").read_text())
+                self.assertEqual([row["main_line"] for row in slate], [50, None])
 
     def test_fetch_and_optional_cfbd_report_non_200_and_empty(self):
         response = requests.Response()
@@ -717,6 +685,7 @@ class ModelTests(unittest.TestCase):
                                 ROSTER=path / "roster.csv", MANUAL_SLATE=path / "manual.csv", datetime=Clock), \
                  patch.dict(os.environ, {"CFBD_API_KEY": "cfbd", "ODDS_API_KEY": "odds"}, clear=True), \
                  patch.object(model, "cfbd", side_effect=cfbd), \
+                 patch.object(model.continuous, "efficiency_models", side_effect=fixture_models), \
                  patch.object(model, "odds", side_effect=lambda path, *a, **k: [live] if path == "/odds" else {}):
                 model.main()
                 rows = model.read_log()
@@ -726,18 +695,19 @@ class ModelTests(unittest.TestCase):
                 row = rows["2"]
                 self.assertEqual((row["open_total"], row["current_total"], row["close_total"]),
                                  ("60.0", "58.0", "58.0"))
-                self.assertEqual((row["raw_total"], row["projection"], row["edge"]), ("70.0", "58.0", "0.0"))
+                self.assertEqual((row["raw_total"], row["projection"], row["edge"]), ("56.0", "48.0", ""))
                 self.assertEqual(row["tier"], "PASS")
-                self.assertTrue({"MANUAL", "RETROSPECTIVE", "GAME_LOCK", "QB_OUT", "ANTI_STEAM",
-                                 "BLOWOUT"}
+                self.assertTrue({"MANUAL", "RETROSPECTIVE", "GAME_LOCK", "ALT_PRICE_UNAVAILABLE"}
                                 .issubset(set(row["flags"].split("|"))))
-                self.assertEqual(rows["3"]["tier"], "TOP PRIORITY")
+                self.assertEqual(row["side"], "UNDER")
+                self.assertEqual(row["result"], "L")
+                self.assertEqual(rows["3"]["tier"], "PASS")
                 self.assertEqual(rows["3"]["result"], "W")
                 self.assertEqual(model.record(list(rows.values()), "result"), "0-0-0")
                 self.assertEqual(rows["4"]["current_total"], "55.0")
                 report = (path / "report.md").read_text()
-                self.assertIn("D at C", report)
-                self.assertIn("RETROSPECTIVE", report)
+                self.assertNotIn("D at C", report)
+                self.assertIn("H at G", report)
                 model.main()
                 self.assertEqual(model.read_log()["2"], row)
 
@@ -765,16 +735,17 @@ class ModelTests(unittest.TestCase):
                  patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
                               [dict(game)] if path == "/games" and k["seasonType"] == "regular"
                               else sp if path == "/ratings/sp" else []), \
+                 patch.object(model.continuous, "efficiency_models", side_effect=fixture_models), \
                  patch.object(model, "odds") as odds:
-                model.main()
+                with self.assertLogs(level="WARNING") as logs:
+                    model.main()
                 odds.assert_not_called()
                 row = model.read_log()["2"]
                 self.assertEqual((row["bookmaker"], row["open_total"], row["current_total"]),
                                  ("manual", "50.0", "51.0"))
                 self.assertNotIn("RETROSPECTIVE", row["flags"])
-                report = (path / "report.md").read_text()
-                self.assertIn("line 3 has invalid", report)
-                self.assertIn("line 4 has no unique CFBD match", report)
+                self.assertTrue(any("line 3 has invalid" in line for line in logs.output))
+                self.assertTrue(any("line 4 has no unique CFBD match" in line for line in logs.output))
 
     def test_manual_slate_used_when_odds_request_fails(self):
         game = {"id": 2, "season": 2026, "startDate": "2026-12-17T17:00:00Z",
@@ -798,10 +769,12 @@ class ModelTests(unittest.TestCase):
                  patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
                               [dict(game)] if path == "/games" and k["seasonType"] == "regular"
                               else sp if path == "/ratings/sp" else []), \
+                 patch.object(model.continuous, "efficiency_models", side_effect=fixture_models), \
                  patch.object(model, "odds", side_effect=requests.ConnectionError):
-                model.main()
+                with self.assertLogs(level="WARNING") as logs:
+                    model.main()
                 self.assertEqual(model.read_log()["2"]["bookmaker"], "manual")
-                self.assertIn("Odds unavailable (ConnectionError)", (path / "report.md").read_text())
+                self.assertTrue(any("Odds unavailable (ConnectionError)" in line for line in logs.output))
 
     def test_manual_slate_duplicates_are_rejected(self):
         game = {"id": 2, "season": 2026, "startDate": "2026-12-17T17:00:00Z",
@@ -823,9 +796,10 @@ class ModelTests(unittest.TestCase):
                  patch.dict(os.environ, {"CFBD_API_KEY": "cfbd"}, clear=True), \
                  patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
                               [dict(game)] if path == "/games" and k["seasonType"] == "regular" else []):
-                model.main()
+                with self.assertLogs(level="WARNING") as logs:
+                    model.main()
                 self.assertEqual(model.read_log(), {})
-                self.assertIn("duplicate entries for CFBD game 2", (path / "report.md").read_text())
+                self.assertTrue(any("duplicate entries for CFBD game 2" in line for line in logs.output))
 
     def test_manual_slate_without_stats_shows_no_model(self):
         game = {"id": 2, "season": 2026, "startDate": "2026-12-10T17:00:00Z",
@@ -846,12 +820,14 @@ class ModelTests(unittest.TestCase):
                  patch.dict(os.environ, {"CFBD_API_KEY": "cfbd"}, clear=True), \
                  patch.object(model, "cfbd", side_effect=lambda path, *a, **k:
                               [dict(game)] if path == "/games" and k["seasonType"] == "regular" else []):
-                model.main()
+                with self.assertLogs(level="WARNING") as logs:
+                    model.main()
                 self.assertEqual(model.read_log(), {})
                 report = (path / "report.md").read_text()
-                self.assertIn("D at C", report)
-                self.assertIn("NO MODEL", report)
-                self.assertIn("no usable model; not logged", report)
+                self.assertNotIn("D at C", report)
+                with (path / "history_log.csv").open() as file:
+                    self.assertEqual(next(csv.DictReader(file))["tier"], "NO MODEL")
+                self.assertTrue(any("no usable model; not logged" in line for line in logs.output))
 
 
 class NewFeedAndDecisionTests(unittest.TestCase):
@@ -871,23 +847,21 @@ class NewFeedAndDecisionTests(unittest.TestCase):
     def test_replacement_tiers_and_dropoff_thresholds(self):
         recruit = {"repl_games_started": 2, "repl_stars": 5, "skill_ol_intact_pct": 75,
                    "starter_pass_ypg": 274}
-        self.assertEqual(model.replacement_qb_tier(recruit), "HIGH_UPSIDE_BACKUP")
-        self.assertEqual(model.replacement_adjustment(recruit), -1.5)
-        self.assertEqual(model.replacement_adjustment({**recruit, "starter_pass_ypg": 275}), -3)
-        self.assertEqual(model.replacement_qb_tier({**recruit, "skill_ol_intact_pct": 74}), "UNKNOWN_QB")
+        self.assertEqual(model.replacement_qb_tier(recruit), "TIER_2")
+        self.assertAlmostEqual(model.replacement_adjustment(recruit), -2.4)
+        self.assertEqual(model.replacement_qb_tier({**recruit, "skill_ol_intact_pct": 74}), "TIER_2")
         efficient = {"repl_games_started": 0, "repl_pass_attempts": 25, "repl_ypa": 7.8,
                      "repl_completion_pct": 62, "repl_td_int_ratio": 1.5, "skill_ol_intact_pct": 75}
-        self.assertEqual(model.replacement_qb_tier(efficient), "HIGH_UPSIDE_BACKUP")
-        self.assertEqual(model.replacement_qb_tier({**efficient, "repl_pass_attempts": 24}), "UNKNOWN_QB")
+        self.assertEqual(model.replacement_qb_tier(efficient), "TIER_2")
+        self.assertEqual(model.replacement_qb_tier({**efficient, "repl_pass_attempts": 24}), "TIER_2")
         self.assertEqual(model.replacement_qb_tier({"repl_games_started": 3, "repl_ypa": 6.1}),
-                         "BLOCKED_LOW_CEILING_QB")
+                         "TIER_3")
         verified = {"repl_games_started": 6, "repl_pass_attempts": 120, "repl_td_int_ratio": 1.2,
                     "point_adj": -6}
-        self.assertEqual(model.replacement_adjustment(verified), 0)
+        self.assertAlmostEqual(model.replacement_adjustment(verified), -2.6)
         roster = [{**recruit, "team": "A", "position": "QB", "status": "OUT", "point_adj": -6}]
-        self.assertEqual(model.roster_effect(["A"], roster)[0], -1.5)
-        self.assertNotIn("QB_OUT", model.roster_effect(["A"], roster)[1])
-        self.assertEqual(model.roster_effect(["A"], [{**roster[0], "games_missed_prior": 3}])[0], -1.5)
+        adjustments, _ = model.team_roster_adjustments({"home_team": "A", "away_team": "B"}, roster, set())
+        self.assertAlmostEqual(adjustments["home"], -2.4)
 
     def test_espn_injuries_require_explicit_starter_and_merge_manual(self):
         game = {"season": 2026, "start_date": "2026-09-05T20:00:00Z", "home_team": "A", "away_team": "B"}
@@ -913,8 +887,8 @@ class NewFeedAndDecisionTests(unittest.TestCase):
         self.assertTrue(fetch.call_args_list[2].args[0].endswith("/teams/1/roster"))
         self.assertTrue(fetch.call_args_list[3].args[0].endswith("/teams/1/depthcharts"))
         self.assertEqual(len(roster[2026]), 2)
-        self.assertEqual(model.missing_dbs("A", roster[2026]), 1)
-        self.assertIn("QB_OUT", model.roster_effect(["A"], roster[2026])[1])
+        adjustments, _ = model.team_roster_adjustments(game, roster[2026], set())
+        self.assertEqual(adjustments, {"home": -8, "away": 1.2})
         self.assertTrue(any("starter status unverified" in notice for notice in notices))
         self.assertTrue(any("outside this season" in notice for notice in notices))
 
@@ -940,10 +914,11 @@ class NewFeedAndDecisionTests(unittest.TestCase):
             model.add_forecast_wind([game], [{"id": 1, "city": "Annapolis", "dome": False,
                                                "latitude": 38.98, "longitude": -76.51}], now, [])
         self.assertEqual((game["temperature"], game["wind_speed"]), (46, 8))
-        row = model.update_game(game, None, event, {"a": 38, "b": 38}, [], now)
-        self.assertEqual(row["projection"], 55.0)
-        self.assertIn("weather -1.5 pts", row["reason"])
-        self.assertIn("Annapolis outdoor", row["reason"])
+        alt = {"bookmakers": [{"key": "x", "markets": [{"key": "alternate_totals",
+                 "outcomes": [{"name": "Over", "point": 47, "price": -110}]}]}]}
+        row = model.update_game(game, None, event, models_for("A", "B", points=38), [], now, alt)
+        self.assertEqual(row["projection"], 74.5)
+        self.assertIn("46F, 8 mph", row["reason"])
         with tempfile.TemporaryDirectory() as temp, patch.object(model, "REPORT", Path(temp) / "README.md"):
             model.report([row], now, [])
             exported = json.loads((Path(temp) / "daily_slate.json").read_text())
@@ -952,7 +927,7 @@ class NewFeedAndDecisionTests(unittest.TestCase):
             self.assertEqual(exported[0]["reason"], row["reason"])
             self.assertIn("| Reason |", model.REPORT.read_text())
         game["weather_unavailable"] = True
-        self.assertEqual(model.update_game(game, None, event, {"a": 38, "b": 38}, [], now)["tier"],
+        self.assertEqual(model.update_game(game, None, event, models_for("A", "B", points=38), [], now, alt)["tier"],
                          row["tier"])
 
 

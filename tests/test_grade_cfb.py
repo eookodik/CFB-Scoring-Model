@@ -101,6 +101,23 @@ class GraderTests(unittest.TestCase):
         observed = grader.csv_rows(row, published, "csv")[0]
         self.assertEqual(observed["decision_at"], "2026-12-19T12:00:00+00:00")
 
+    def test_continuous_csv_grades_selected_buydown_side(self):
+        published = datetime(2026, 12, 19, 16, tzinfo=timezone.utc)
+        row = ("kickoff,away_team,home_team,tier,current_total,buydown_total,side,win_pct,edge,updated_at\n"
+               "2026-12-19T17:00:00Z,Away,Home,STRONG LEAN,47,53,UNDER,0.6,0.07,"
+               "2026-12-19T15:00:00Z\n")
+        observed = grader.csv_rows(row, published, "csv")[0]
+        self.assertEqual((observed["side"], observed["total"]), ("UNDER", "53"))
+        grader.grade_rows([observed], datetime(2026, 12, 20, tzinfo=timezone.utc),
+                          lambda day: [event("1")])
+        self.assertEqual(observed["result"], "WIN")
+
+    def test_continuous_report_rows_are_read_from_csv_not_misparsed(self):
+        text = """Updated: 2026-12-19 10:00 AM EST
+| Sat Dec 19 12:00 PM EST | Away at Home | 24 | 26 | 50 | UNDER 53 / -110 | +7.0% | 60.0% | STRONG LEAN | PLAY | Reason |
+"""
+        self.assertEqual(grader.report_rows(text, datetime(2026, 12, 19, 15, 1, tzinfo=timezone.utc), "report"), [])
+
     def test_report_rows_new_year_and_pre_kickoff_filter(self):
         text = """Updated: 2026-12-31 10:00 AM EST
 | Fri Jan 01 12:00 PM EST | Away at Home | 51 / 50.5 | 54 | 3.5 | 47.5 / 6.5 | yes | PLAY | none |
