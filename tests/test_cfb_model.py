@@ -22,6 +22,16 @@ class ModelTests(unittest.TestCase):
         network.start()
         self.addCleanup(network.stop)
 
+    def test_odds_requests_always_restrict_bookmakers(self):
+        with patch.object(model, "fetch", return_value={}) as fetch:
+            model.odds("/odds", "key", regions="us", markets="totals")
+            model.odds("/events/123/odds", "key", markets="alternate_totals",
+                       bookmakers="other")
+        for call in fetch.call_args_list:
+            self.assertEqual(call.args[1]["bookmakers"], "fanduel,draftkings")
+        self.assertEqual(fetch.call_args_list[0].args[1]["markets"], "totals")
+        self.assertEqual(fetch.call_args_list[1].args[1]["markets"], "alternate_totals")
+
     def test_recent_style_uses_last_five_completed_games_and_both_sides(self):
         target = {"id": 99, "start_date": "2026-09-10T20:00:00Z"}
         history, plays = [], {}
@@ -288,7 +298,7 @@ class ModelTests(unittest.TestCase):
         for edge, expected in [(1.49, "PASS"), (1.5, "LEAN"), (2.5, "STRONG LEAN"), (3.5, "TOP PRIORITY")]:
             self.assertEqual(model.tier(edge, set()), expected)
             self.assertEqual(model.tier(edge, {"COACH_OUT", "STARTER_OUT"}), expected)
-            self.assertEqual(model.tier(edge, {"HIGH_WIND"}), "PASS")
+            self.assertEqual(model.tier(edge, {"HIGH_WIND"}), expected)
             self.assertEqual(model.tier(edge, {"QB_OUT"}), "PASS")
 
     def test_roster_statuses_and_optional_missed_column(self):
@@ -370,7 +380,8 @@ class ModelTests(unittest.TestCase):
 
     def test_lock_preserves_decision_and_grades(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
-                "home_team": "A", "away_team": "B", "completed": False, "wind_speed": 18}
+                "home_team": "A", "away_team": "B", "completed": False,
+                "roof_type": "OUTDOOR", "wind_speed": 18}
         event = {"home_team": "A Tigers", "away_team": "B Bears", "commence_time": game["start_date"],
                  "bookmakers": [{"key": "book", "markets": [
                      {"key": "totals", "outcomes": [{"name": "Over", "point": 50}, {"name": "Under", "point": 50}]},
@@ -378,7 +389,7 @@ class ModelTests(unittest.TestCase):
         before = datetime(2026, 9, 1, 19, tzinfo=timezone.utc)
         self.assertEqual(model.match_event(game, [event]), event)
         row = model.update_game(game, None, event, {"a": 35, "b": 35}, [], before)
-        self.assertEqual(row["projection"], 53)
+        self.assertEqual(row["projection"], 52.9)
         self.assertEqual(row["tier"], "PASS")
         self.assertIn("WEATHER_PENALTY", row["flags"])
         self.assertIn("BLOWOUT", row["flags"])
@@ -451,7 +462,7 @@ class ModelTests(unittest.TestCase):
                 with (path / "log.csv").open() as f:
                     row = next(csv.DictReader(f))
                 self.assertEqual(row["home_team"], "A")
-                self.assertEqual(row["projection"], "54.5")
+                self.assertEqual(row["projection"], "54.4")
                 self.assertEqual(row["tier"], "TOP PRIORITY")
                 self.assertIn("WEATHER_PENALTY", row["flags"])
                 parsed = grade_cfb.report_rows((path / "report.md").read_text(),
@@ -720,7 +731,7 @@ class ModelTests(unittest.TestCase):
                 self.assertTrue({"MANUAL", "RETROSPECTIVE", "GAME_LOCK", "QB_OUT", "ANTI_STEAM",
                                  "BLOWOUT"}
                                 .issubset(set(row["flags"].split("|"))))
-                self.assertEqual(rows["3"]["tier"], "PASS")
+                self.assertEqual(rows["3"]["tier"], "TOP PRIORITY")
                 self.assertEqual(rows["3"]["result"], "W")
                 self.assertEqual(model.record(list(rows.values()), "result"), "0-0-0")
                 self.assertEqual(rows["4"]["current_total"], "55.0")
@@ -844,6 +855,19 @@ class ModelTests(unittest.TestCase):
 
 
 class NewFeedAndDecisionTests(unittest.TestCase):
+    def test_outdoor_weather_curve_and_indoor_exemption(self):
+        outdoor = {"roof_type": "OUTDOOR", "wind_speed": 12,
+                   "temperature": 30, "precipitation_probability": 49}
+        self.assertEqual(model.weather_adjustment(outdoor), 0)
+        self.assertAlmostEqual(model.weather_adjustment({**outdoor, "wind_speed": 13}), -.35)
+        self.assertAlmostEqual(model.weather_adjustment({**outdoor, "wind_speed": 18,
+                                                          "temperature": 29,
+                                                          "precipitation_probability": 50}), -4.6)
+        self.assertEqual(model.weather_adjustment({**outdoor, "roof_type": "INDOOR",
+                                                    "wind_speed": 30, "temperature": 20,
+                                                    "precipitation_probability": 90}), 0)
+        self.assertEqual(model.weather_adjustment({"roof_type": "OUTDOOR"}), 0)
+
     def test_replacement_tiers_and_dropoff_thresholds(self):
         recruit = {"repl_games_started": 2, "repl_stars": 5, "skill_ol_intact_pct": 75,
                    "starter_pass_ypg": 274}
@@ -870,18 +894,37 @@ class NewFeedAndDecisionTests(unittest.TestCase):
         sides = [{"homeAway": "home", "team": {"id": "1", "location": "A"}},
                  {"homeAway": "away", "team": {"id": "2", "location": "B"}}]
         scoreboard = {"events": [{"id": "7", "date": game["start_date"], "competitions": [{"competitors": sides}]}]}
-        injuries = {"injuries": [{"team": {"id": "1"}, "injuries": [
-            {"status": "Out", "starter": True, "athlete": {"displayName": "Starter", "position": {"abbreviation": "QB"}}},
+        injuries = {"injuries": [{"id": "1", "injuries": [
+            {"status": "Out", "athlete": {"displayName": "Starter"}},
+            {"status": "Out", "date": "2020-11-21T18:31Z", "athlete": {"displayName": "Stale"}},
             {"status": "Out", "athlete": {"displayName": "Unknown", "position": {"abbreviation": "CB"}}},
             {"status": "Out", "athlete": {"displayName": "Known", "position": {"abbreviation": "S"}}}]}]}
+        team_roster = {"athletes": [{"items": [
+            {"id": "10", "displayName": "Starter", "position": {"abbreviation": "QB"}},
+            {"id": "11", "displayName": "Unknown", "position": {"abbreviation": "CB"}}]}]}
+        depth = {"depthcharts": [{"positions": [{"athletes": [
+            {"rank": 1, "athlete": {"$ref": "https://sports.core.api.espn.com/v2/athletes/10?lang=en"}},
+            {"rank": 2, "athlete": {"id": "11"}}]}]}]}
         roster = {2026: [{"team": "A", "player": "Known", "position": "S", "status": "INJURY"}]}
         notices = []
-        with patch.object(model, "fetch", side_effect=[scoreboard, injuries]):
+        with patch.object(model, "fetch", side_effect=[injuries, scoreboard, team_roster, depth]) as fetch:
             model.collect_espn_injuries([game], roster, notices)
+        self.assertTrue(fetch.call_args_list[0].args[0].endswith("/injuries"))
+        self.assertTrue(fetch.call_args_list[2].args[0].endswith("/teams/1/roster"))
+        self.assertTrue(fetch.call_args_list[3].args[0].endswith("/teams/1/depthcharts"))
         self.assertEqual(len(roster[2026]), 2)
         self.assertEqual(model.missing_dbs("A", roster[2026]), 1)
         self.assertIn("QB_OUT", model.roster_effect(["A"], roster[2026])[1])
         self.assertTrue(any("starter status unverified" in notice for notice in notices))
+        self.assertTrue(any("outside this season" in notice for notice in notices))
+
+    def test_league_injury_failure_uses_event_fallback(self):
+        notices = []
+        with patch.object(model, "fetch", side_effect=requests.ConnectionError), \
+             patch.object(model, "collect_espn_event_injuries") as fallback:
+            model.collect_espn_injuries([{"season": 2026}], {}, notices)
+        fallback.assert_called_once()
+        self.assertIn("league injuries unavailable", notices[0])
 
     def test_weather_penalty_report_export_and_missing_weather(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-05T20:30:00Z",
@@ -898,8 +941,8 @@ class NewFeedAndDecisionTests(unittest.TestCase):
                                                "latitude": 38.98, "longitude": -76.51}], now, [])
         self.assertEqual((game["temperature"], game["wind_speed"]), (46, 8))
         row = model.update_game(game, None, event, {"a": 38, "b": 38}, [], now)
-        self.assertEqual(row["projection"], 54.5)
-        self.assertIn("weather -2.0 pts", row["reason"])
+        self.assertEqual(row["projection"], 55.0)
+        self.assertIn("weather -1.5 pts", row["reason"])
         self.assertIn("Annapolis outdoor", row["reason"])
         with tempfile.TemporaryDirectory() as temp, patch.object(model, "REPORT", Path(temp) / "README.md"):
             model.report([row], now, [])
@@ -909,7 +952,8 @@ class NewFeedAndDecisionTests(unittest.TestCase):
             self.assertEqual(exported[0]["reason"], row["reason"])
             self.assertIn("| Reason |", model.REPORT.read_text())
         game["weather_unavailable"] = True
-        self.assertEqual(model.update_game(game, None, event, {"a": 38, "b": 38}, [], now)["tier"], "PASS")
+        self.assertEqual(model.update_game(game, None, event, {"a": 38, "b": 38}, [], now)["tier"],
+                         row["tier"])
 
 
 if __name__ == "__main__":

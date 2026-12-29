@@ -11,7 +11,8 @@ Create repository Actions secrets `CFBD_API_KEY` and `ODDS_API_KEY` from
 `collect.yml` runs daily at 10:13 AM and 4:13 PM America/New_York (including DST),
 and can be run manually with `workflow_dispatch`. Scheduled workflows run on
 the default branch; the manual run writes to the selected branch. The Odds API
-charges quota for both main markets and per-event alternate markets.
+charges quota for both main markets and per-event alternate markets. Both
+requests are restricted to FanDuel and DraftKings.
 
 After successful publication on `main`, collection dispatches `model-updated`
 to `eookodik/Cross-Sport-Parlay-Builder`, even when the report did not change.
@@ -137,12 +138,14 @@ adjustment, including coaching. Use one `COACH`, `OC`, or `HC` row or a
 -0.5 for an internally promoted offensive coordinator/QB coach. Do not enter
 both the departure and replacement as separate coaching changes. Coaching
 adjustments are not discounted by games missed. The total adjustment is capped
-between -12 and +6. The collector also reads ESPN's structured game-summary
-injury arrays. It merges a matching manual player and adds an ESPN player only
-when the feed explicitly marks that player as a starter; otherwise it reports
-the uncertainty. ESPN may omit opt-outs, transfers, starter designations, or
-injury arrays, so maintain verified roster departures manually as well. A
-missing feed is reported and is not evidence that all starters are available.
+between -12 and +6. The collector reads ESPN's league injury JSON and joins it
+to matched teams' rosters and depth charts. It merges a matching manual player
+and adds another player only when the chart explicitly identifies the player
+as a starter; otherwise it reports the uncertainty. If the league feed fails,
+the collector tries structured game-summary injury arrays. ESPN may omit
+opt-outs, transfers, starter designations, or injuries, so maintain verified
+roster departures manually as well. A missing feed is reported and is not
+evidence that all starters are available.
 
 For a questionable QB, use status `QUESTIONABLE` and enter the desired
 `point_adj`. The adjustment is applied without a blocking flag; an informational
@@ -161,14 +164,15 @@ For outdoor games it requests the Open-Meteo UTC kickoff-hour temperature,
 wind, gusts and precipitation probability, with Fahrenheit and mph units.
 Indoor games are exempt. Forecasts are not historical weather; past manual
 games, missing venues, or unavailable/out-of-range forecasts are reported
-as unavailable and blocked, not assumed calm. CFBD venue coverage and roof
+as unavailable and receive no weather adjustment. CFBD venue coverage and roof
 classification are not independently guaranteed. A missing spread cannot be
 used to qualify for the explosive-secondary boost.
 
 Blocking flags: `QB_OUT`, `ANTI_STEAM` (first-to-current drop
-at least 1.5), `BLOWOUT` (absolute spread at least 21), `WEATHER_UNAVAILABLE`,
-`GAME_LOCK`. Wind of at least 15 mph or precipitation probability of at least
-60% applies a single -2 point adjustment. `COACH_OUT` and `STARTER_OUT` are
+at least 1.5), `BLOWOUT` (absolute spread at least 21), and
+`GAME_LOCK`. Outdoor weather subtracts 0.35 points per mph above 12, 1.5
+points for precipitation probability of at least 50%, and 1 point below 30°F.
+`COACH_OUT` and `STARTER_OUT` are
 informational. Unblocked edges >=3.5, >=2.5, and >=1.5 are TOP PRIORITY,
 STRONG LEAN, and LEAN respectively; otherwise PASS. When the exact buy-down
 over is offered and the main edge is nonnegative, buy-down edges >=4.5 and
