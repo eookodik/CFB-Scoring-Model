@@ -19,25 +19,6 @@
     "updated_at": "2026-12-16T15:38:31.248562+00:00"
   },
   {
-    "game_id": "401874423",
-    "sport": "CFB",
-    "start_et": "2026-12-28T14:00:00-05:00",
-    "matchup": "Army at Virginia Tech",
-    "market": "over",
-    "main_line": 38.5,
-    "buy_down_line": 35.5,
-    "away_projection": null,
-    "home_projection": null,
-    "projection": 50.5,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
-    "decision": "PASS",
-    "tier": "PASS",
-    "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-28T18:50:46.796616+00:00"
-  },
-  {
     "game_id": "401915453",
     "sport": "CFB",
     "start_et": "2026-12-28T17:00:00-05:00",
@@ -86,13 +67,13 @@
     "away_projection": 22.19,
     "home_projection": 17.07,
     "projection": 39.26,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
+    "edge": -0.344354,
+    "win_pct": 0.295934,
+    "odds": -178.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:16.230631+00:00"
+    "reason": "60F, 9 mph; Clemson defense +1.2 opponent, Oklahoma State QB TIER_3 -5.0; 2.45 plays/min, 11.8% explosive; PASS: 39.3 proj (-34.4% edge).",
+    "updated_at": "2026-12-29T19:07:03.451995+00:00"
   },
   {
     "game_id": "401874426",
@@ -111,7 +92,7 @@
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
     "reason": "Indoor; QB/roster data may be incomplete; 2.39 plays/min, 12.1% explosive; TOP PRIORITY: 66.8 proj (+14.5% edge).",
-    "updated_at": "2026-12-29T18:43:16.365379+00:00"
+    "updated_at": "2026-12-29T19:07:03.602742+00:00"
   },
   {
     "game_id": "401874427",
@@ -124,13 +105,13 @@
     "away_projection": 19.3,
     "home_projection": 20.5,
     "projection": 39.8,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
+    "edge": -0.308452,
+    "win_pct": 0.309869,
+    "odds": -162.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:16.489309+00:00"
+    "reason": "45F, 6 mph; Louisville QB TIER_3 -5.0; 2.29 plays/min, 12.5% explosive; PASS: 39.8 proj (-30.8% edge).",
+    "updated_at": "2026-12-29T19:07:03.756765+00:00"
   },
   {
     "game_id": "401874428",
@@ -143,13 +124,13 @@
     "away_projection": 30.39,
     "home_projection": 23.48,
     "projection": 53.88,
-    "edge": 0.196348,
+    "edge": 0.220409,
     "win_pct": 0.820409,
-    "odds": -166.0,
+    "odds": -150.0,
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
-    "reason": "42F, 1 mph; QB/roster data may be incomplete; 2.19 plays/min, 11.8% explosive; TOP PRIORITY: 53.9 proj (+19.6% edge).",
-    "updated_at": "2026-12-29T18:43:16.625264+00:00"
+    "reason": "42F, 1 mph; QB/roster data may be incomplete; 2.19 plays/min, 11.8% explosive; TOP PRIORITY: 53.9 proj (+22.0% edge).",
+    "updated_at": "2026-12-29T19:07:03.909707+00:00"
   },
   {
     "game_id": "401874299",
@@ -162,13 +143,13 @@
     "away_projection": 31.41,
     "home_projection": 32.48,
     "projection": 63.89,
-    "edge": 0.05199,
+    "edge": 0.053571,
     "win_pct": 0.655164,
-    "odds": -152.0,
+    "odds": -151.0,
     "decision": "PLAY",
     "tier": "STRONG LEAN",
-    "reason": "Indoor; QB/roster data may be incomplete; 2.37 plays/min, 13.4% explosive; STRONG LEAN: 63.9 proj (+5.2% edge).",
-    "updated_at": "2026-12-29T18:43:16.809024+00:00"
+    "reason": "Indoor; QB/roster data may be incomplete; 2.37 plays/min, 13.4% explosive; STRONG LEAN: 63.9 proj (+5.4% edge).",
+    "updated_at": "2026-12-29T19:07:04.064206+00:00"
   },
   {
     "game_id": "401874429",
@@ -181,13 +162,13 @@
     "away_projection": 19.6,
     "home_projection": 26.8,
     "projection": 46.4,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
+    "edge": -0.050322,
+    "win_pct": 0.555977,
+    "odds": -154.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:16.934582+00:00"
+    "reason": "60F, 10 mph; QB/roster data may be incomplete; 2.36 plays/min, 10.1% explosive; PASS: 46.4 proj (-5.0% edge).",
+    "updated_at": "2026-12-29T19:07:04.271739+00:00"
   },
   {
     "game_id": "401874396",
@@ -201,12 +182,12 @@
     "home_projection": 21.57,
     "projection": 38.77,
     "edge": null,
-    "win_pct": null,
+    "win_pct": 0.3091,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:17.044338+00:00"
+    "reason": "58F, 4 mph; QB/roster data may be incomplete; 2.29 plays/min, 9.4% explosive; PASS: 38.8 proj (alternate price unavailable).",
+    "updated_at": "2026-12-29T19:07:04.416471+00:00"
   },
   {
     "game_id": "401874430",
@@ -225,7 +206,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor; QB/roster data may be incomplete; 2.38 plays/min, 11.1% explosive; PASS: 77.9 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T18:43:17.176554+00:00"
+    "updated_at": "2026-12-29T19:07:04.545908+00:00"
   },
   {
     "game_id": "401874431",
@@ -239,12 +220,12 @@
     "home_projection": 22.06,
     "projection": 39.14,
     "edge": null,
-    "win_pct": null,
+    "win_pct": 0.489402,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:17.335430+00:00"
+    "reason": "Indoor; Missouri QB TIER_3 -5.0, Baylor QB TIER_3 -5.0; 2.32 plays/min, 10.0% explosive; PASS: 39.1 proj (alternate price unavailable).",
+    "updated_at": "2026-12-29T19:07:04.707775+00:00"
   },
   {
     "game_id": "401874320",
@@ -257,13 +238,13 @@
     "away_projection": 12.72,
     "home_projection": 21.59,
     "projection": 34.3,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
+    "edge": -0.32224,
+    "win_pct": 0.32315,
+    "odds": -182.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:17.482999+00:00"
+    "reason": "Indoor; QB/roster data may be incomplete; 2.23 plays/min, 14.0% explosive; PASS: 34.3 proj (-32.2% edge).",
+    "updated_at": "2026-12-29T19:07:04.866150+00:00"
   },
   {
     "game_id": "401874342",
@@ -276,13 +257,13 @@
     "away_projection": 16.55,
     "home_projection": 29.97,
     "projection": 46.53,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
+    "edge": -0.132938,
+    "win_pct": 0.500762,
+    "odds": -173.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:17.600125+00:00"
+    "reason": "Indoor; BYU defense +1.2 opponent; 2.16 plays/min, 14.5% explosive; PASS: 46.5 proj (-13.3% edge).",
+    "updated_at": "2026-12-29T19:07:05.072239+00:00"
   },
   {
     "game_id": "401874321",
@@ -295,13 +276,13 @@
     "away_projection": 22.11,
     "home_projection": 14.93,
     "projection": 37.04,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
+    "edge": -0.238785,
+    "win_pct": 0.398897,
+    "odds": -176.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:17.730242+00:00"
+    "reason": "53F, 6 mph; QB/roster data may be incomplete; 2.23 plays/min, 14.3% explosive; PASS: 37.0 proj (-23.9% edge).",
+    "updated_at": "2026-12-29T19:07:05.264045+00:00"
   },
   {
     "game_id": "401874432",
@@ -315,12 +296,12 @@
     "home_projection": 14.21,
     "projection": 24.82,
     "edge": null,
-    "win_pct": null,
+    "win_pct": 0.2366,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:17.843553+00:00"
+    "reason": "66F, 4 mph; QB/roster data may be incomplete; 2.17 plays/min, 12.8% explosive; PASS: 24.8 proj (alternate price unavailable).",
+    "updated_at": "2026-12-29T19:07:05.546004+00:00"
   },
   {
     "game_id": "401874433",
@@ -339,7 +320,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "71F, 12 mph; QB/roster data may be incomplete; 2.31 plays/min, 13.4% explosive; PASS: 61.0 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T18:43:17.952527+00:00"
+    "updated_at": "2026-12-29T19:07:05.685431+00:00"
   },
   {
     "game_id": "401923399",
@@ -353,12 +334,12 @@
     "home_projection": 27.66,
     "projection": 44.3,
     "edge": null,
-    "win_pct": null,
+    "win_pct": 0.582163,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "updated_at": "2026-12-29T18:43:18.072075+00:00"
+    "reason": "55F, 20 mph; QB/roster data may be incomplete; 2.16 plays/min, 12.8% explosive; PASS: 44.3 proj (alternate price unavailable).",
+    "updated_at": "2026-12-29T19:07:05.881208+00:00"
   },
   {
     "game_id": "401874395",
@@ -377,6 +358,6 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "59F, 6 mph; QB/roster data may be incomplete; 2.42 plays/min, 11.8% explosive; PASS: 56.0 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T18:43:18.203432+00:00"
+    "updated_at": "2026-12-29T19:07:06.076078+00:00"
   }
 ]
