@@ -219,7 +219,7 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(verify(item, name), set())
         self.assertEqual(model.team_roster_adjustments(game, roster, set())[0], {"home": 0, "away": 0})
         out = dict(roster[0], status="OUT")
-        self.assertEqual(model.team_roster_adjustments(game, [out], confirmed)[0]["home"], -8)
+        self.assertEqual(model.team_roster_adjustments(game, [out], confirmed)[0]["home"], -5)
         notices = []
         with patch.object(model, "fetch", side_effect=requests.ConnectionError):
             self.assertEqual(model.confirmed_starting_qbs(game, roster, now, notices), set())
@@ -256,7 +256,7 @@ class ModelTests(unittest.TestCase):
     def test_unproven_qb_reduces_own_projection_without_block(self):
         game = {"home_team": "A", "away_team": "B"}
         roster = [{"team": "B", "position": "QB", "status": "OUT"}]
-        self.assertEqual(model.team_roster_adjustments(game, roster, set())[0]["away"], -8)
+        self.assertEqual(model.team_roster_adjustments(game, roster, set())[0]["away"], -5)
 
     def test_season_rollover_in_eastern_time(self):
         self.assertEqual(model.season_year(datetime(2027, 8, 1, 3, 59, tzinfo=timezone.utc)), 2026)
@@ -272,7 +272,7 @@ class ModelTests(unittest.TestCase):
             {"team": "C", "position": "QB", "status": "OUT"},
         ]
         adjustment, _ = model.team_roster_adjustments(game, entries, set())
-        self.assertEqual(adjustment, {"home": -4.5, "away": 1.2})
+        self.assertEqual(adjustment, {"home": -3.0, "away": 1.2})
 
     def test_roster_statuses_and_optional_missed_column(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -284,13 +284,11 @@ class ModelTests(unittest.TestCase):
                 roster = model.read_roster(2026)
             self.assertEqual([r["status"] for r in roster], ["PORTAL", "INJURY"])
             adjustment, _ = model.team_roster_adjustments({"home_team": "A", "away_team": "B"}, roster, set())
-            self.assertEqual(adjustment, {"home": -8, "away": 1.2})
+            self.assertEqual(adjustment, {"home": -5, "away": 1.2})
 
-    def test_qb_adjustment_is_continuous_within_tier(self):
-        inexperienced = model.replacement_adjustment({"repl_games_started": 0})
-        experienced = model.replacement_adjustment({"repl_games_started": 4})
-        self.assertLess(inexperienced, experienced)
-        self.assertEqual(model.replacement_qb_tier({"repl_games_started": 4}), "TIER_3")
+    def test_qb_adjustment_uses_replacement_tiers_not_legacy_penalty(self):
+        self.assertEqual(model.replacement_adjustment({"repl_games_started": 4, "point_adj": -6}), -5)
+        self.assertEqual(model.replacement_adjustment({"repl_games_started": 5, "point_adj": -6}), -2)
 
     def test_buy_down_tier_thresholds_and_guardrails(self):
         cases = [(.58, .06, "TOP PRIORITY"), (.579, .06, "STRONG LEAN"),
@@ -695,7 +693,7 @@ class ModelTests(unittest.TestCase):
                 row = rows["2"]
                 self.assertEqual((row["open_total"], row["current_total"], row["close_total"]),
                                  ("60.0", "58.0", "58.0"))
-                self.assertEqual((row["raw_total"], row["projection"], row["edge"]), ("56.0", "48.0", ""))
+                self.assertEqual((row["raw_total"], row["projection"], row["edge"]), ("56.0", "51.0", ""))
                 self.assertEqual(row["tier"], "PASS")
                 self.assertTrue({"MANUAL", "RETROSPECTIVE", "GAME_LOCK", "ALT_PRICE_UNAVAILABLE"}
                                 .issubset(set(row["flags"].split("|"))))
@@ -848,7 +846,7 @@ class NewFeedAndDecisionTests(unittest.TestCase):
         recruit = {"repl_games_started": 2, "repl_stars": 5, "skill_ol_intact_pct": 75,
                    "starter_pass_ypg": 274}
         self.assertEqual(model.replacement_qb_tier(recruit), "TIER_2")
-        self.assertAlmostEqual(model.replacement_adjustment(recruit), -2.4)
+        self.assertAlmostEqual(model.replacement_adjustment(recruit), -1.5)
         self.assertEqual(model.replacement_qb_tier({**recruit, "skill_ol_intact_pct": 74}), "TIER_2")
         efficient = {"repl_games_started": 0, "repl_pass_attempts": 25, "repl_ypa": 7.8,
                      "repl_completion_pct": 62, "repl_td_int_ratio": 1.5, "skill_ol_intact_pct": 75}
@@ -858,10 +856,10 @@ class NewFeedAndDecisionTests(unittest.TestCase):
                          "TIER_3")
         verified = {"repl_games_started": 6, "repl_pass_attempts": 120, "repl_td_int_ratio": 1.2,
                     "point_adj": -6}
-        self.assertAlmostEqual(model.replacement_adjustment(verified), -2.6)
+        self.assertAlmostEqual(model.replacement_adjustment(verified), -2.0)
         roster = [{**recruit, "team": "A", "position": "QB", "status": "OUT", "point_adj": -6}]
         adjustments, _ = model.team_roster_adjustments({"home_team": "A", "away_team": "B"}, roster, set())
-        self.assertAlmostEqual(adjustments["home"], -2.4)
+        self.assertAlmostEqual(adjustments["home"], -1.5)
 
     def test_espn_injuries_require_explicit_starter_and_merge_manual(self):
         game = {"season": 2026, "start_date": "2026-09-05T20:00:00Z", "home_team": "A", "away_team": "B"}
@@ -872,7 +870,8 @@ class NewFeedAndDecisionTests(unittest.TestCase):
             {"status": "Out", "athlete": {"displayName": "Starter"}},
             {"status": "Out", "date": "2020-11-21T18:31Z", "athlete": {"displayName": "Stale"}},
             {"status": "Out", "athlete": {"displayName": "Unknown", "position": {"abbreviation": "CB"}}},
-            {"status": "Out", "athlete": {"displayName": "Known", "position": {"abbreviation": "S"}}}]}]}
+            {"status": "Out", "athlete": {"displayName": "Known", "position": {"abbreviation": "S"}}}]},
+            {"id": "2", "injuries": []}]}
         team_roster = {"athletes": [{"items": [
             {"id": "10", "displayName": "Starter", "position": {"abbreviation": "QB"}},
             {"id": "11", "displayName": "Unknown", "position": {"abbreviation": "CB"}}]}]}
@@ -888,7 +887,7 @@ class NewFeedAndDecisionTests(unittest.TestCase):
         self.assertTrue(fetch.call_args_list[3].args[0].endswith("/teams/1/depthcharts"))
         self.assertEqual(len(roster[2026]), 2)
         adjustments, _ = model.team_roster_adjustments(game, roster[2026], set())
-        self.assertEqual(adjustments, {"home": -8, "away": 1.2})
+        self.assertEqual(adjustments, {"home": -5, "away": 1.2})
         self.assertTrue(any("starter status unverified" in notice for notice in notices))
         self.assertTrue(any("outside this season" in notice for notice in notices))
 
@@ -899,6 +898,94 @@ class NewFeedAndDecisionTests(unittest.TestCase):
             model.collect_espn_injuries([{"season": 2026}], {}, notices)
         fallback.assert_called_once()
         self.assertIn("league injuries unavailable", notices[0])
+
+    def test_nested_partial_injuries_use_summary_and_roster_fallback(self):
+        game = {"season": 2026, "start_date": "2026-09-05T20:00:00Z", "home_team": "A", "away_team": "B"}
+        sides = [{"homeAway": "home", "team": {"id": "1", "location": "A"}},
+                 {"homeAway": "away", "team": {"id": "2", "location": "B"}}]
+        scoreboard = {"events": [{"id": "7", "date": game["start_date"], "competitions": [{"competitors": sides}]}]}
+        league = {"injuries": {"items": [
+            None, {"team": {"id": "1"}, "injuries": {"items": [
+                {"status": {"name": "Out"}, "starter": True,
+                 "athlete": {"displayName": "Home QB", "position": {"abbreviation": "QB"}}},
+                {"status": "Out", "date": "invalid", "athlete": {"displayName": "Bad date"}}]}},
+            {"team": {"id": "2"}, "injuries": None}]}}
+        summary = {"injuries": [
+            {"team": {"id": "1"}, "injuries": [{"status": "Out", "starter": True,
+             "athlete": {"displayName": "Home QB", "position": {"abbreviation": "QB"}}}]},
+            {"team": {"id": "2"}, "injuries": [{"status": "Out",
+             "athlete": {"displayName": "Away CB"}}]}]}
+        team_roster = {"athletes": [{"id": "20", "displayName": "Away CB",
+                                     "position": {"abbreviation": "CB"}}]}
+        chart = {"depthcharts": [{"positions": [{"athletes": [{"rank": 1, "athlete": {"id": "20"}}]}]}]}
+        payloads = {"/injuries": league, "/scoreboard": scoreboard, "/summary": summary,
+                    "/teams/2/roster": team_roster, "/teams/2/depthcharts": chart}
+
+        def fake_fetch(url, params):
+            return payloads[url.removeprefix(model.ESPN_SITE)]
+
+        roster, notices = {}, []
+        with patch.object(model, "fetch", side_effect=fake_fetch):
+            model.collect_espn_injuries([game], roster, notices)
+        self.assertEqual([(r["player"], r["position"]) for r in roster[2026]],
+                         [("Home QB", "QB"), ("Away CB", "CB")])
+        self.assertEqual(model.team_roster_adjustments(game, roster[2026], set())[0],
+                         {"home": -3.8, "away": 0})
+        self.assertFalse(any("unavailable" in notice for notice in notices))
+
+    def test_partial_summary_failures_are_aggregated_and_logged(self):
+        games = [{"season": 2026, "start_date": "2026-09-05T20:00:00Z",
+                  "home_team": home, "away_team": away} for home, away in [("A", "B"), ("C", "D")]]
+        events = [{"id": str(i), "date": game["start_date"], "competitions": [{"competitors": [
+            {"homeAway": side, "team": {"id": f"{i}{side}", "location": game[f"{side}_team"]}}
+            for side in ("home", "away")]}]} for i, game in enumerate(games)]
+        def fake_fetch(url, params):
+            if url.endswith("/injuries"):
+                return {"injuries": []}
+            if url.endswith("/scoreboard"):
+                return {"events": events}
+            return {"injuries": [{"team": {"id": "0home"}, "injuries": None}]}
+        notices = []
+        with patch.object(model, "fetch", side_effect=fake_fetch), self.assertLogs(level="WARNING") as logs:
+            model.collect_espn_injuries(games, {}, notices)
+        self.assertEqual(len([n for n in notices if n.startswith("ESPN injury data incomplete")]), 1)
+        self.assertIn("2 game(s)", notices[0])
+        self.assertEqual(sum("ESPN injuries unavailable" in line for line in logs.output), 2)
+
+    def test_missing_depth_chart_does_not_discard_explicit_starter(self):
+        game = {"season": 2026, "start_date": "2026-09-05T20:00:00Z", "home_team": "A", "away_team": "B"}
+        sides = [{"homeAway": side, "team": {"id": str(i), "location": game[f"{side}_team"]}}
+                 for i, side in enumerate(("home", "away"), 1)]
+        scoreboard = {"events": [{"id": "7", "date": game["start_date"], "competitions": [{"competitors": sides}]}]}
+        groups = [{"team": {"id": "1"}, "injuries": [
+            {"status": "Out", "athlete": {"displayName": "Unknown"}},
+            {"status": "Out", "starter": True,
+             "athlete": {"displayName": "Starter", "position": {"abbreviation": "QB"}}}]},
+            {"team": {"id": "2"}, "injuries": []}]
+
+        def fake_fetch(url, params):
+            if url.endswith("/injuries") or url.endswith("/summary"):
+                return {"injuries": groups}
+            if url.endswith("/scoreboard"):
+                return scoreboard
+            return {}
+
+        roster, notices = {}, []
+        with patch.object(model, "fetch", side_effect=fake_fetch):
+            model.collect_espn_injuries([game], roster, notices)
+        self.assertEqual([r["player"] for r in roster[2026]], ["Starter"])
+        self.assertTrue(any("injury data incomplete" in notice for notice in notices))
+
+    def test_explicit_starter_missing_position_uses_team_roster(self):
+        game = {"season": 2026, "home_team": "A", "away_team": "B"}
+        group = {"injuries": [{"status": "Out", "starter": True, "athlete": {"displayName": "Starter"}}]}
+        team_roster = {"athletes": [{"items": [
+            {"id": "10", "displayName": "Starter", "position": {"abbreviation": "QB"}}]}]}
+        roster = {}
+        with patch.object(model, "fetch", side_effect=[team_roster, {"depthcharts": []}]):
+            complete = model.merge_espn_injuries(game, "home", {"id": "1"}, group, roster, [], {})
+        self.assertTrue(complete)
+        self.assertEqual(roster[2026][0]["position"], "QB")
 
     def test_weather_penalty_report_export_and_missing_weather(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-05T20:30:00Z",

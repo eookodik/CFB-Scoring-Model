@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import re
+import textwrap
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -177,14 +178,11 @@ def replacement_qb_tier(row):
 
 def replacement_adjustment(row):
     qb_tier = replacement_qb_tier(row)
-    starts = max(0, number(row.get("repl_games_started"), 0))
     if qb_tier == "TIER_1":
-        return -3.5 + 1.5 * min(starts, 10) / 10
+        return -2.0
     if qb_tier == "TIER_2":
-        return -4.5 + 1.5 * min(starts, 5) / 5 + 1.5
-    ratio = replacement_ratio(row)
-    turnover_penalty = min(1.0, max(0.0, 1 - ratio)) if ratio is not None else 0.0
-    return -8 + 2 * min(starts, 5) / 5 - turnover_penalty
+        return -3.0 + 1.5
+    return -5.0
 
 
 def team_roster_adjustments(game, entries, confirmed_qbs):
@@ -474,77 +472,171 @@ def confirmed_starting_qbs(game, roster, now, notices):
         return set()
 
 
-def collect_espn_event_injuries(games, rosters, notices):
-    """Merge ESPN's structured injury lists without inferring starter status."""
-    scoreboards = {}
+def espn_list(value):
+    if isinstance(value, dict):
+        value = value.get("items")
+    return value if isinstance(value, list) else None
+
+
+def espn_event(game, scoreboards):
+    day = timestamp(game["start_date"]).astimezone(ET).strftime("%Y%m%d")
+    if day not in scoreboards:
+        scoreboards[day] = fetch(ESPN_SITE + "/scoreboard", {"dates": day, "groups": 80, "limit": 1000})
+    matches = []
+    for event in scoreboards[day].get("events", []):
+        for competition in event.get("competitions", []):
+            sides = {c.get("homeAway"): c.get("team", {}) for c in competition.get("competitors", [])}
+            if (set(sides) == {"home", "away"} and all(
+                    key(game[f"{side}_team"]) in {key(sides[side].get(field, "")) for field in
+                                                  ("location", "displayName", "shortDisplayName")}
+                    for side in sides) and
+                    abs((timestamp(event["date"]) - timestamp(game["start_date"])).total_seconds()) < 43200):
+                matches.append((event, sides))
+    if len(matches) != 1:
+        raise ValueError("no unique ESPN event")
+    return matches[0]
+
+
+def espn_group_side(group, sides):
+    if not isinstance(group, dict):
+        return None
+    info = group.get("team")
+    info = info if isinstance(info, dict) else {}
+    team_id = info.get("id") or group.get("id")
+    matched = [side for side, team in sides.items() if
+               (team_id is not None and str(team_id) == str(team.get("id"))) or
+               (info.get("abbreviation") and key(info["abbreviation"]) == key(team.get("abbreviation", "")))]
+    return matched[0] if len(matched) == 1 else None
+
+
+def merge_espn_injuries(game, side, team, group, rosters, notices, team_data):
+    injuries = espn_list(group.get("injuries"))
+    if injuries is None:
+        return False
+    roster = rosters.setdefault(game["season"], [])
+    team_name = game[f"{side}_team"]
+    complete = True
+    for injury in injuries:
+        if not isinstance(injury, dict):
+            complete = False
+            continue
+        athlete = injury.get("athlete")
+        athlete = athlete if isinstance(athlete, dict) else {}
+        name = athlete.get("displayName") or athlete.get("fullName")
+        raw_status = injury.get("status", "")
+        if isinstance(raw_status, dict):
+            raw_status = raw_status.get("name") or raw_status.get("type") or raw_status.get("description") or ""
+        status = str(raw_status).upper().replace(" ", "_").replace("-", "_")
+        if status not in {"OUT", "OPT_OUT", "OPTED_OUT", "TRANSFER", "TRANSFERRED"}:
+            continue
+        if not name:
+            complete = False
+            continue
+        if injury.get("date"):
+            try:
+                if season_year(timestamp(injury["date"])) != game["season"]:
+                    notices.append(f"ESPN injury report for {name} is outside this season; not applied.")
+                    continue
+            except (ValueError, TypeError, AttributeError):
+                logging.warning("Invalid ESPN injury date for %s; report not applied", name)
+                complete = False
+                continue
+        existing = next((r for r in roster if key(r.get("team", "")) == key(team_name)
+                         and key(r.get("player", "")) == key(name)), None)
+        if existing:
+            existing["status"] = status
+            continue
+        explicit_starter = injury.get("starter") is True or athlete.get("starter") is True
+        position = athlete.get("position") or injury.get("position") or {}
+        position = position.get("abbreviation", "") if isinstance(position, dict) else position
+        team_id = str(team.get("id", ""))
+        if (not explicit_starter or not isinstance(position, str) or not position.strip()) and team_id not in team_data:
+            try:
+                data = fetch(f"{ESPN_SITE}/teams/{team_id}/roster", {})
+                chart = fetch(f"{ESPN_SITE}/teams/{team_id}/depthcharts", {})
+                sections = espn_list(data.get("athletes"))
+                if sections is None or espn_list(chart.get("depthcharts")) is None:
+                    raise ValueError("roster or depth chart missing")
+                athletes = {}
+                for section in sections:
+                    if not isinstance(section, dict):
+                        continue
+                    for profile in espn_list(section.get("items")) or [section]:
+                        if isinstance(profile, dict) and profile.get("displayName"):
+                            athletes[key(profile["displayName"])] = profile
+                team_data[team_id] = (athletes, depth_chart_starters(chart), True)
+            except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+                logging.warning("ESPN roster/depth chart unavailable for %s: %s", team_name, failure_reason(exc))
+                team_data[team_id] = ({}, set(), False)
+        profiles, starters, verified = team_data.get(team_id, ({}, set(), False))
+        if (not explicit_starter or not isinstance(position, str) or not position.strip()) and not verified:
+            complete = False
+        profile = profiles.get(key(name), {})
+        if not explicit_starter and str(profile.get("id", athlete.get("id", ""))) not in starters:
+            notices.append(f"ESPN reports {team_name} {name} {status.lower().replace('_', ' ')}; "
+                           "starter status unverified.")
+            continue
+        position = profile.get("position") or position
+        position = position.get("abbreviation", "") if isinstance(position, dict) else position
+        if not isinstance(position, str) or not position.strip():
+            logging.warning("ESPN position unavailable for %s %s", team_name, name)
+            complete = False
+            continue
+        roster.append({"team": team_name, "player": name, "position": position, "status": status})
+    return complete
+
+
+def collect_espn_event_injuries(games, rosters, notices, missing_sides=None, scoreboards=None, team_data=None):
+    """Use event summaries for teams missing a usable league injury list."""
+    scoreboards = {} if scoreboards is None else scoreboards
+    team_data = {} if team_data is None else team_data
+    unavailable = 0
     for game in games:
         if game.get("completed"):
             continue
         label = f"{game['away_team']} at {game['home_team']}"
-        date = timestamp(game["start_date"]).astimezone(ET).strftime("%Y%m%d")
         try:
-            if date not in scoreboards:
-                scoreboards[date] = fetch(ESPN_SITE + "/scoreboard", {"dates": date, "groups": 80, "limit": 1000})
-            events = []
-            for event in scoreboards[date].get("events", []):
-                for competition in event.get("competitions", []):
-                    sides = {c.get("homeAway"): c.get("team", {}) for c in competition.get("competitors", [])}
-                    if (set(sides) == {"home", "away"} and all(
-                            key(game[f"{side}_team"]) in {key(sides[side].get(field, "")) for field in
-                                                          ("location", "displayName", "shortDisplayName")}
-                            for side in sides) and
-                            abs((timestamp(event["date"]) - timestamp(game["start_date"])).total_seconds()) < 43200):
-                        events.append((event, sides))
-            if len(events) != 1:
-                raise ValueError("no unique event")
-            event, sides = events[0]
-            summary = fetch(ESPN_SITE + "/summary", {"event": event["id"]})
-            groups = summary.get("injuries")
-            if not isinstance(groups, list):
-                raise ValueError("injuries array unavailable")
-            roster = rosters.setdefault(game["season"], [])
+            event, sides = espn_event(game, scoreboards)
+            groups = espn_list(fetch(ESPN_SITE + "/summary", {"event": event["id"]}).get("injuries"))
+            if groups is None:
+                raise ValueError("injury groups unavailable")
+            needed = set(missing_sides.get(id(game), ())) if missing_sides is not None else set(sides)
+            requested = set(needed)
+            failed = set()
             for group in groups:
-                team_info = group.get("team") or {}
-                matched = [side for side, team in sides.items() if (
-                    team_info.get("id") is not None and str(team_info["id"]) == str(team.get("id"))) or (
-                    team_info.get("abbreviation") and key(team_info["abbreviation"]) ==
-                    key(team.get("abbreviation", "")))]
-                if len(matched) != 1 or not isinstance(group.get("injuries"), list):
-                    raise ValueError("invalid injury team or entries")
-                team = game[f"{matched[0]}_team"]
-                for injury in group["injuries"]:
-                    athlete = injury.get("athlete") or {}
-                    name = athlete.get("displayName")
-                    position = athlete.get("position") or injury.get("position") or {}
-                    position = position.get("abbreviation", "") if isinstance(position, dict) else position
-                    status = str(injury.get("status", "")).upper().replace(" ", "_").replace("-", "_")
-                    if status not in {"OUT", "OPT_OUT", "OPTED_OUT", "TRANSFER", "TRANSFERRED"} or not name:
-                        continue
-                    existing = next((r for r in roster if key(r.get("team", "")) == key(team) and
-                                     key(r.get("player", "")) == key(name)), None)
-                    if existing:
-                        existing["status"] = status
-                    elif injury.get("starter") is True or athlete.get("starter") is True:
-                        roster.append({"team": team, "player": name, "position": position, "status": status,
-                                       "point_adj": "-6" if position == "QB" else "0"})
+                side = espn_group_side(group, sides)
+                if side in requested:
+                    if merge_espn_injuries(game, side, sides[side], group, rosters, notices, team_data):
+                        needed.discard(side)
                     else:
-                        notices.append(f"ESPN reports {team} {name} {status.lower().replace('_', ' ')}; "
-                                       "starter status unverified.")
+                        failed.add(side)
+            if needed or failed:
+                raise ValueError("partial injury groups")
         except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+            unavailable += 1
             logging.warning("ESPN injuries unavailable for %s: %s", label, failure_reason(exc))
-            notices.append(f"ESPN injuries unavailable for {label} ({failure_reason(exc)}).")
+    if unavailable:
+        notices.append(f"ESPN injury data incomplete for {unavailable} game(s); see collection log.")
 
 
 def depth_chart_starters(payload):
     """Extract explicitly ranked starters from ESPN depth-chart position groups."""
     starters = set()
-    charts = payload.get("depthcharts", [])
-    for chart in charts if isinstance(charts, list) else []:
-        for position in chart.get("positions", []):
-            for entry in position.get("athletes", []):
+    charts = espn_list(payload.get("depthcharts")) or []
+    for chart in charts:
+        if not isinstance(chart, dict):
+            continue
+        for position in espn_list(chart.get("positions")) or []:
+            if not isinstance(position, dict):
+                continue
+            for entry in espn_list(position.get("athletes")) or []:
+                if not isinstance(entry, dict):
+                    continue
                 if number(entry.get("rank", entry.get("order"))) != 1 and entry.get("starter") is not True:
                     continue
                 athlete = entry.get("athlete") or {}
+                if not isinstance(athlete, dict):
+                    continue
                 athlete_id = athlete.get("id")
                 if athlete_id is None and athlete.get("$ref"):
                     athlete_id = athlete["$ref"].split("?")[0].rstrip("/").split("/")[-1]
@@ -559,79 +651,40 @@ def collect_espn_injuries(games, rosters, notices):
         return
     try:
         payload = fetch(ESPN_SITE + "/injuries", {})
-        groups = payload["injuries"]
-        if not isinstance(groups, list):
+        groups = espn_list(payload.get("injuries"))
+        if groups is None:
             raise ValueError("invalid injury groups")
     except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
         notices.append(f"ESPN league injuries unavailable ({failure_reason(exc)}); trying event summaries.")
         collect_espn_event_injuries(games, rosters, notices)
         return
-    by_id = {str(group.get("id")): group for group in groups if group.get("id") is not None}
     scoreboards, team_data = {}, {}
+    fallback_games, missing_sides = [], {}
     for game in games:
         if game.get("completed"):
             continue
         label = f"{game['away_team']} at {game['home_team']}"
         try:
-            day = timestamp(game["start_date"]).astimezone(ET).strftime("%Y%m%d")
-            if day not in scoreboards:
-                scoreboards[day] = fetch(ESPN_SITE + "/scoreboard", {"dates": day, "groups": 80, "limit": 1000})
-            matches = []
-            for event in scoreboards[day].get("events", []):
-                for competition in event.get("competitions", []):
-                    sides = {c.get("homeAway"): c.get("team", {}) for c in competition.get("competitors", [])}
-                    if (set(sides) == {"home", "away"} and all(
-                            key(game[f"{side}_team"]) in {key(sides[side].get(field, "")) for field in
-                                                          ("location", "displayName", "shortDisplayName")}
-                            for side in sides) and
-                            abs((timestamp(event["date"]) - timestamp(game["start_date"])).total_seconds()) < 43200):
-                        matches.append(sides)
-            if len(matches) != 1:
-                raise ValueError("no unique event")
-            for side, team in matches[0].items():
-                team_id = str(team["id"])
-                group = by_id.get(team_id)
-                if not group:
-                    continue
-                injuries = group.get("injuries")
-                if not isinstance(injuries, list):
-                    raise ValueError("invalid injury list")
-                if team_id not in team_data:
-                    roster = fetch(f"{ESPN_SITE}/teams/{team_id}/roster", {})
-                    chart = fetch(f"{ESPN_SITE}/teams/{team_id}/depthcharts", {})
-                    athletes = {}
-                    for section in roster.get("athletes", []):
-                        for athlete in section.get("items", []):
-                            athletes[key(athlete.get("displayName", ""))] = athlete
-                    team_data[team_id] = (athletes, depth_chart_starters(chart))
-                athletes, starters = team_data[team_id]
-                roster = rosters.setdefault(game["season"], [])
-                for injury in injuries:
-                    athlete = injury.get("athlete") or {}
-                    name = athlete.get("displayName", "")
-                    status = str(injury.get("status", "")).upper().replace(" ", "_").replace("-", "_")
-                    if not name or status not in {"OUT", "OPT_OUT", "OPTED_OUT", "TRANSFER", "TRANSFERRED"}:
-                        continue
-                    if injury.get("date") and season_year(timestamp(injury["date"])) != game["season"]:
-                        notices.append(f"ESPN injury report for {name} is outside this season; not applied.")
-                        continue
-                    team_name = game[f"{side}_team"]
-                    existing = next((r for r in roster if key(r.get("team", "")) == key(team_name)
-                                     and key(r.get("player", "")) == key(name)), None)
-                    if existing:
-                        existing["status"] = status
-                        continue
-                    profile = athletes.get(key(name), {})
-                    if str(profile.get("id", "")) not in starters:
-                        notices.append(f"ESPN reports {team_name} {name} {status.lower().replace('_', ' ')}; "
-                                       "starter status unverified.")
-                        continue
-                    position = profile.get("position") or athlete.get("position") or {}
-                    position = position.get("abbreviation", "") if isinstance(position, dict) else position
-                    roster.append({"team": team_name, "player": name, "position": position, "status": status,
-                                   "point_adj": "-6" if position == "QB" else "0"})
+            _, sides = espn_event(game, scoreboards)
+            needed = set(sides)
+            failed = set()
+            for group in groups:
+                side = espn_group_side(group, sides)
+                if side:
+                    if merge_espn_injuries(game, side, sides[side], group, rosters, notices, team_data):
+                        needed.discard(side)
+                    else:
+                        failed.add(side)
+            needed.update(failed)
+            if needed:
+                fallback_games.append(game)
+                missing_sides[id(game)] = needed
         except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
-            notices.append(f"ESPN injuries unavailable for {label} ({failure_reason(exc)}).")
+            logging.warning("ESPN league injury lookup failed for %s: %s", label, failure_reason(exc))
+            fallback_games.append(game)
+            missing_sides[id(game)] = {"home", "away"}
+    if fallback_games:
+        collect_espn_event_injuries(fallback_games, rosters, notices, missing_sides, scoreboards, team_data)
 
 
 def market(event, preferred=""):
@@ -785,6 +838,9 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
         row.update(tier="PASS", decision="PASS", flags="|".join(sorted(flags)),
                    reason="Pass: game cancelled or postponed.", updated_at=now.isoformat())
     if row and game.get("completed"):
+        flags = set(filter(None, row.get("flags", "").split("|")))
+        flags.add("COMPLETED")
+        row["flags"] = "|".join(sorted(flags))
         home_score, away_score = number(game.get("home_points")), number(game.get("away_points"))
         if home_score is not None and away_score is not None:
             row["home_score"], row["away_score"] = home_score, away_score
@@ -919,7 +975,7 @@ def report(rows, now, notices, evaluated_ids=None):
             price = number(row.get("odds")) if pct is not None else None
             pick = (f"{side} {value('buydown_total')} / {price:+g}" if price is not None else
                     f"{side} {value('buydown_total')} / —" if side else "—")
-            reason = str(row.get("reason") or fallback_reason(row)).replace("|", "/").replace("\n", " ")
+            reason = str(row.get("reason") or fallback_reason(row)).replace("|", "/")
             decision = row.get("decision") or ("PLAY" if row.get("tier") in {"LEAN", "STRONG LEAN", "TOP PRIORITY"}
                                                else "PASS")
             selected = row.get("tier") or "PASS"
@@ -927,7 +983,8 @@ def report(rows, now, notices, evaluated_ids=None):
                 decision, selected = "PASS", "PASS"
                 if number(row.get("projection")) is not None:
                     reason = "Pass: legacy projection; current model unavailable."
-            lines.append(f"| {timestamp(row['kickoff']).astimezone(ET):%a %b %d %I:%M %p %Z} | "
+            reason = "<br>".join(textwrap.wrap(reason, width=48, max_lines=2, placeholder="…"))
+            lines.append(f"| {timestamp(row['kickoff']).astimezone(ET):%b %d %-I:%M %p} | "
                          f"{row['away_team']} at {row['home_team']} | {value('away_projection')} | "
                          f"{value('home_projection')} | {value('projection')} | {pick} | "
                          f"{f'{edge:+.1%}' if edge is not None else '—'} | "
@@ -937,12 +994,15 @@ def report(rows, now, notices, evaluated_ids=None):
             lines.append("| — | No games | — | — | — | — | — | — | — | — | — |")
 
     today = now.astimezone(ET).date()
-    today_rows = [r for r in slate if timestamp(r["kickoff"]).astimezone(ET).date() == today]
+    unstarted = [r for r in slate if timestamp(r["kickoff"]) > now
+                 and not r.get("completed") and not r.get("result") and not r.get("buydown_result")
+                 and not {"GAME_LOCK", "COMPLETED"} & set(r.get("flags", "").split("|"))]
+    today_rows = [r for r in unstarted if timestamp(r["kickoff"]).astimezone(ET).date() == today]
     for side, title in (("OVER", "Today's Over Totals"), ("UNDER", "Today's Under Totals")):
         lines.extend(["", f"## {title}", ""])
         render([r for r in today_rows if (r.get("side") or "OVER") == side])
     lines.extend(["", "## Upcoming Bowl & CFB Slate (Next 72 Hours)", ""])
-    render([r for r in slate if timestamp(r["kickoff"]).astimezone(ET).date() > today
+    render([r for r in unstarted if timestamp(r["kickoff"]).astimezone(ET).date() > today
             and timestamp(r["kickoff"]) <= now + timedelta(hours=72)])
     REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     evaluated_ids = evaluated_ids or set()

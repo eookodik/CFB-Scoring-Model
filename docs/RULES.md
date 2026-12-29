@@ -26,13 +26,13 @@ contribute no adjustment.
 ## Availability and weather
 
 An unavailable starting QB's replacement is tier 1 with at least five starts,
-or at least 80 attempts and a TD/INT ratio of at least 1.25; the adjustment is
-between -3.5 and -2.0 points as starts increase. Tier 2 has at least four
-recruiting stars, a top-150 rank, or relief YPA of at least 7.5. Its -4.5 to
--3.0 adjustment receives a separate +1.5 explosive-upside adjustment.
-Other replacements use -8.0 to -6.0 plus up to -1.0 for a known sub-1 TD/INT
-ratio. Unknown replacement information currently falls into tier 3; that is
-an assumption, not evidence that the replacement lacks talent.
+or at least 80 attempts and a TD/INT ratio of at least 1.25; its adjustment is
+-2.0 points. Tier 2 has at least four recruiting stars, a top-150 rank, or
+relief YPA of at least 7.5. Its -3.0 adjustment receives a separate +1.5
+explosive-upside adjustment. Other replacements use -5.0. Unknown replacement
+information currently falls into tier 3; that is an assumption, not evidence
+that the replacement lacks talent. Legacy `point_adj` values do not set QB
+penalties, and a QB absence alone does not determine the decision.
 
 For a ruled-out RB or WR with a touch or target share of at least 25%, the
 offense loses 1.5 to 2.5 points based on share. Each missing starting
@@ -42,7 +42,8 @@ players are not treated as ruled out.
 
 The collector joins ESPN's public league injury JSON to ESPN rosters and
 explicitly ranked depth-chart starters. It falls back to event-summary
-injuries if the league feed fails. ESPN does not reliably supply opt-outs,
+injuries for missing or incomplete team data or if the league feed fails.
+Incomplete feed and roster data are reported in collection logs. ESPN does not reliably supply opt-outs,
 starter status, replacement recruiting pedigree, career starts, or skill
 shares; maintain verified manual data and check warnings. An empty feed is
 not proof that all players are available.
@@ -76,7 +77,7 @@ Pregame snapshots freeze at kickoff. New-model results are graded against the
 selected buy-down in the selected direction. `results/history_log.csv`
 appends distinct observations and later outcomes; `results/daily_slate.json`
 contains the observed slate and any additional games evaluated in that run.
-The README separates the Eastern calendar day's
+The README shows only unstarted games, separating the Eastern calendar day's
 games from future games within 72 hours. Its scorecard includes graded PLAY
 and PASS observations, excludes retrospective entries, and seeds historical
 plays from `data/cfb_settled_log.csv`. Legacy records were graded against
