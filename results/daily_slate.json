@@ -54,7 +54,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:34.696966+00:00"
+    "updated_at": "2026-12-29T18:08:09.343079+00:00"
   },
   {
     "game_id": "401874425",
@@ -62,8 +62,8 @@
     "start_et": "2026-12-29T17:30:00-05:00",
     "matchup": "Oklahoma State at Clemson",
     "market": "over",
-    "main_line": 51.5,
-    "buy_down_line": 48.5,
+    "main_line": 49.5,
+    "buy_down_line": 46.5,
     "away_projection": null,
     "home_projection": null,
     "projection": 47.91,
@@ -73,7 +73,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:34.866986+00:00"
+    "updated_at": "2026-12-29T18:08:09.417427+00:00"
   },
   {
     "game_id": "401874426",
@@ -81,8 +81,8 @@
     "start_et": "2026-12-29T21:00:00-05:00",
     "matchup": "Houston at Oregon",
     "market": "over",
-    "main_line": 61.5,
-    "buy_down_line": 58.5,
+    "main_line": 60.5,
+    "buy_down_line": 57.5,
     "away_projection": null,
     "home_projection": null,
     "projection": 57.63,
@@ -92,7 +92,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:35.043614+00:00"
+    "updated_at": "2026-12-29T18:08:09.540604+00:00"
   },
   {
     "game_id": "401874427",
@@ -111,7 +111,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:35.216885+00:00"
+    "updated_at": "2026-12-29T18:08:09.632505+00:00"
   },
   {
     "game_id": "401874428",
@@ -130,7 +130,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:35.333169+00:00"
+    "updated_at": "2026-12-29T18:08:09.718696+00:00"
   },
   {
     "game_id": "401874299",
@@ -138,8 +138,8 @@
     "start_et": "2026-12-30T19:30:00-05:00",
     "matchup": "Miami at Utah",
     "market": "over",
-    "main_line": 60.5,
-    "buy_down_line": 57.5,
+    "main_line": 61.5,
+    "buy_down_line": 58.5,
     "away_projection": null,
     "home_projection": null,
     "projection": 60.33,
@@ -149,7 +149,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:35.505218+00:00"
+    "updated_at": "2026-12-29T18:08:09.858360+00:00"
   },
   {
     "game_id": "401874429",
@@ -168,7 +168,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:35.657848+00:00"
+    "updated_at": "2026-12-29T18:08:09.979960+00:00"
   },
   {
     "game_id": "401874396",
@@ -187,7 +187,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:35.902364+00:00"
+    "updated_at": "2026-12-29T18:08:10.101556+00:00"
   },
   {
     "game_id": "401874430",
@@ -206,7 +206,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:36.071970+00:00"
+    "updated_at": "2026-12-29T18:08:10.234389+00:00"
   },
   {
     "game_id": "401874431",
@@ -225,7 +225,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:36.300573+00:00"
+    "updated_at": "2026-12-29T18:08:10.313242+00:00"
   },
   {
     "game_id": "401874320",
@@ -244,7 +244,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:36.462462+00:00"
+    "updated_at": "2026-12-29T18:08:10.438793+00:00"
   },
   {
     "game_id": "401874342",
@@ -263,7 +263,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:36.599367+00:00"
+    "updated_at": "2026-12-29T18:08:10.518792+00:00"
   },
   {
     "game_id": "401874321",
@@ -271,8 +271,8 @@
     "start_et": "2027-01-01T20:00:00-05:00",
     "matchup": "Texas at Wake Forest",
     "market": "over",
-    "main_line": 45.5,
-    "buy_down_line": 42.5,
+    "main_line": 43.5,
+    "buy_down_line": 40.5,
     "away_projection": null,
     "home_projection": null,
     "projection": 51.19,
@@ -282,7 +282,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:36.741747+00:00"
+    "updated_at": "2026-12-29T18:08:10.672101+00:00"
   },
   {
     "game_id": "401874432",
@@ -301,7 +301,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:36.872682+00:00"
+    "updated_at": "2026-12-29T18:08:10.749778+00:00"
   },
   {
     "game_id": "401874433",
@@ -313,14 +313,14 @@
     "buy_down_line": 52.5,
     "away_projection": null,
     "home_projection": null,
-    "projection": 55.55,
+    "projection": 57.55,
     "edge": null,
     "win_pct": null,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:36.976392+00:00"
+    "updated_at": "2026-12-29T18:08:10.854587+00:00"
   },
   {
     "game_id": "401923399",
@@ -339,7 +339,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:37.109280+00:00"
+    "updated_at": "2026-12-29T18:08:10.956117+00:00"
   },
   {
     "game_id": "401874395",
@@ -358,6 +358,6 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-29T03:42:37.285726+00:00"
+    "updated_at": "2026-12-29T18:08:11.090293+00:00"
   }
 ]
