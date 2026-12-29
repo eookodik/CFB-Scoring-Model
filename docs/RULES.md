@@ -58,12 +58,12 @@ or stadium coverage.
 
 ## Lines, grades, and tracking
 
-Odds API requests are restricted to FanDuel and DraftKings. The side is over
-when the final total projection is at least the main total and under
-otherwise. The target is main minus 3 for an over or main plus 3 for an under.
-The exact alternate and its American price must be available from the same
-bookmaker; otherwise the price and edge are unavailable and the decision is
-PASS. Manual lines have no alternate price.
+Odds API requests are restricted to FanDuel and DraftKings. Every game is
+evaluated only as an over at the main total minus 3 points, regardless of the
+projection. The exact over alternate and its American price must be available
+from the same bookmaker; otherwise the price and edge are unavailable and the
+decision is PASS. Manual lines have no alternate price. Low projections remain
+Over evaluations and can only be marked PASS, never Under picks.
 
 Win probability is a normal probability with a 13.5-point standard deviation
 around the final projection at the target line. Edge is win probability
@@ -74,7 +74,7 @@ are PASS. Missing data can prevent evaluation; it is not evidence that an
 unreported player or venue has no effect.
 
 Pregame snapshots freeze at kickoff. New-model results are graded against the
-selected buy-down in the selected direction. `results/history_log.csv`
+selected Over buy-down. `results/history_log.csv`
 appends distinct observations and later outcomes; `results/daily_slate.json`
 contains the observed slate and any additional games evaluated in that run.
 The README shows only unstarted games, separating the Eastern calendar day's
@@ -82,4 +82,5 @@ games from future games within 72 hours. Its scorecard includes graded PLAY
 and PASS observations, excludes retrospective entries, and seeds historical
 plays from `data/cfb_settled_log.csv`. Legacy records were graded against
 their original main totals and may not be directly comparable with new
-buy-down decisions.
+buy-down decisions. Existing Under snapshots are shown as Over PASS entries
+with the Over target and without carrying forward Under prices or edges.

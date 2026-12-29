@@ -697,8 +697,8 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(row["tier"], "PASS")
                 self.assertTrue({"MANUAL", "RETROSPECTIVE", "GAME_LOCK", "ALT_PRICE_UNAVAILABLE"}
                                 .issubset(set(row["flags"].split("|"))))
-                self.assertEqual(row["side"], "UNDER")
-                self.assertEqual(row["result"], "L")
+                self.assertEqual(row["side"], "OVER")
+                self.assertEqual(row["result"], "W")
                 self.assertEqual(rows["3"]["tier"], "PASS")
                 self.assertEqual(rows["3"]["result"], "W")
                 self.assertEqual(model.record(list(rows.values()), "result"), "0-0-0")

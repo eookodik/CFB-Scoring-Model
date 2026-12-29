@@ -103,10 +103,8 @@ def implied_probability(price):
     return -price / (-price + 100) if price < 0 else 100 / (price + 100)
 
 
-def probabilities(projection, line, side, price):
+def probabilities(projection, line, price):
     win = .5 * (1 + math.erf((projection - line) / (13.5 * math.sqrt(2))))
-    if side == "UNDER":
-        win = 1 - win
     implied = implied_probability(price)
     return win, None if implied is None else win - implied
 

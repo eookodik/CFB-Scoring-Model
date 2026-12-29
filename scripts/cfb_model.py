@@ -788,10 +788,10 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
             home_proj += adjustment["home"] + weather / 2
             away_proj += adjustment["away"] + weather / 2
             projection = home_proj + away_proj
-            side = "OVER" if projection >= total else "UNDER"
-            target = total - 3 if side == "OVER" else total + 3
+            side = "OVER"
+            target = total - 3
             price = alternate_price(alternate, book, side, target)
-            win, edge = continuous.probabilities(projection, target, side, price)
+            win, edge = continuous.probabilities(projection, target, price)
             chosen = "PASS" if cancelled else continuous.tier(win, edge)
             flags = []
             if cancelled:
@@ -914,9 +914,21 @@ def performance(history, rows):
     return result
 
 
+def over_only_snapshot(row):
+    if row.get("side") != "UNDER":
+        return row
+    total = number(row.get("current_total"))
+    return {
+        **row, "side": "OVER", "buydown_total": total - 3 if total is not None else "",
+        "edge": "", "win_pct": "", "odds": "", "tier": "PASS", "decision": "PASS",
+        "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
+    }
+
+
 def export_slate(slate, now):
     items = []
     for row in slate:
+        row = over_only_snapshot(row)
         selected = row.get("tier", "PASS")
         current_model = number(row.get("win_pct")) is not None
         decision = row.get("decision") or ("PLAY" if selected in {"LEAN", "STRONG LEAN", "TOP PRIORITY"} else "PASS")
@@ -924,7 +936,8 @@ def export_slate(slate, now):
             selected, decision = "PASS", "PASS"
         side = row.get("side") or ("OVER" if number(row.get("projection")) is not None else "")
         reason = row.get("reason") or fallback_reason(row)
-        if not current_model and number(row.get("projection")) is not None:
+        if (not current_model and number(row.get("projection")) is not None
+                and not str(row.get("reason", "")).startswith("Pass: prior Under evaluation")):
             reason = "Pass: legacy projection; current model unavailable."
         items.append({
             "game_id": row.get("game_id", ""), "sport": "CFB",
@@ -943,7 +956,7 @@ def export_slate(slate, now):
 
 def report(rows, now, notices, evaluated_ids=None):
     REPORT.parent.mkdir(parents=True, exist_ok=True)
-    slate = sorted((r for r in rows if r.get("kickoff") and
+    slate = sorted((over_only_snapshot(r) for r in rows if r.get("kickoff") and
                     now - timedelta(days=1) < timestamp(r["kickoff"]) <= now + timedelta(days=10)),
                    key=lambda r: timestamp(r["kickoff"]))
     history = append_history(rows)
@@ -981,7 +994,8 @@ def report(rows, now, notices, evaluated_ids=None):
             selected = row.get("tier") or "PASS"
             if pct is None:
                 decision, selected = "PASS", "PASS"
-                if number(row.get("projection")) is not None:
+                if (number(row.get("projection")) is not None
+                        and not str(row.get("reason", "")).startswith("Pass: prior Under evaluation")):
                     reason = "Pass: legacy projection; current model unavailable."
             reason = "<br>".join(textwrap.wrap(reason, width=48, max_lines=2, placeholder="…"))
             lines.append(f"| {timestamp(row['kickoff']).astimezone(ET):%b %d %-I:%M %p} | "
@@ -998,15 +1012,15 @@ def report(rows, now, notices, evaluated_ids=None):
                  and not r.get("completed") and not r.get("result") and not r.get("buydown_result")
                  and not {"GAME_LOCK", "COMPLETED"} & set(r.get("flags", "").split("|"))]
     today_rows = [r for r in unstarted if timestamp(r["kickoff"]).astimezone(ET).date() == today]
-    for side, title in (("OVER", "Today's Over Totals"), ("UNDER", "Today's Under Totals")):
-        lines.extend(["", f"## {title}", ""])
-        render([r for r in today_rows if (r.get("side") or "OVER") == side])
+    lines.extend(["", "## Today's Over Totals", ""])
+    render([r for r in today_rows if (r.get("side") or "OVER") == "OVER"])
     lines.extend(["", "## Upcoming Bowl & CFB Slate (Next 72 Hours)", ""])
-    render([r for r in unstarted if timestamp(r["kickoff"]).astimezone(ET).date() > today
+    render([r for r in unstarted if (r.get("side") or "OVER") == "OVER"
+            and timestamp(r["kickoff"]).astimezone(ET).date() > today
             and timestamp(r["kickoff"]) <= now + timedelta(hours=72)])
     REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     evaluated_ids = evaluated_ids or set()
-    export_rows = sorted((r for r in rows if r.get("kickoff") and (
+    export_rows = sorted((over_only_snapshot(r) for r in rows if r.get("kickoff") and (
         now - timedelta(days=1) < timestamp(r["kickoff"]) <= now + timedelta(days=10)
         or str(r.get("game_id", "")) in evaluated_ids)), key=lambda r: timestamp(r["kickoff"]))
     export_slate(export_rows, now)
