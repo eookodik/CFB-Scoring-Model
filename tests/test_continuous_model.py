@@ -1,0 +1,197 @@
+import csv
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts import cfb_model as model
+from scripts import continuous_model as continuous
+
+
+def build_models():
+    games, drives = [], []
+    for i in range(5):
+        games.append({"id": i, "completed": True, "start_date": f"2026-09-0{i+1}T12:00:00Z",
+                      "home_team": "A", "away_team": "B"})
+        for offense, defense, score in (("A", "B", 3 + i), ("B", "A", 3)):
+            for n in range(10):
+                drives.append({"gameId": i, "offense": offense, "defense": defense, "startPeriod": 1,
+                               "plays": 7, "yards": 42, "startOffenseScore": 0, "endOffenseScore": score})
+    return continuous.efficiency_models(
+        games, drives, {"timestamp": model.timestamp, "number": model.number, "key": model.key},
+        datetime(2026, 9, 8, tzinfo=timezone.utc))
+
+
+def test_model_blends_season_and_last_four_and_responds_to_pace():
+    models = build_models()
+    assert set(models) == {"a", "b"}
+    league = models["a"]["league"]
+    # A's raw PPD is 5, while its last four average 5.5.
+    expected = (.6 * 5 + .4 * 5.5) * league["ppd"] / 5
+    assert abs(models["a"]["offense"]["ppd"] - expected) < 1e-12
+    home, away = continuous.project(models["a"], models["b"], {}, {})
+    faster = dict(models["a"], plays=models["a"]["plays"] * 1.1)
+    home_fast, away_fast = continuous.project(faster, models["b"], {}, {})
+    assert home_fast > home and away_fast > away
+    explosive, _ = continuous.project(models["a"], models["b"], {"explosive": .20}, {})
+    assert explosive > home
+
+
+def test_replacement_weather_roster_and_probability_boundaries():
+    assert model.replacement_qb_tier({"repl_games_started": 5}) == "TIER_1"
+    assert model.replacement_qb_tier({"repl_pass_attempts": 80, "repl_td_int_ratio": 1.25}) == "TIER_1"
+    assert model.replacement_qb_tier({"repl_stars": 4}) == "TIER_2"
+    assert model.replacement_qb_tier({"repl_recruit_rank": 150}) == "TIER_2"
+    assert model.replacement_qb_tier({"repl_ypa": 7.5}) == "TIER_2"
+    assert model.replacement_qb_tier({}) == "TIER_3"
+    assert model.replacement_adjustment({}) == -5
+    assert model.replacement_adjustment({"repl_stars": 4}) == -1.5
+    assert model.weather_adjustment({"roof_type": "OUTDOOR", "wind_speed": 14,
+                                     "temperature": 29, "precipitation_probability": 50}) == -3.2
+    assert continuous.tier(.58, .06) == "TOP PRIORITY"
+    assert continuous.tier(.55, .035) == "STRONG LEAN"
+    assert continuous.tier(.549, .2) == "PASS"
+    assert continuous.tier(.9, None) == "PASS"
+    over, edge = continuous.probabilities(55, 52, "OVER", -110)
+    under, under_edge = continuous.probabilities(55, 58, "UNDER", -110)
+    assert abs(over - under) < 1e-12
+    assert abs(edge - under_edge) < 1e-12
+
+
+def test_projection_and_report_export_play_and_pass(tmp_path):
+    models = build_models()
+    now = datetime(2026, 9, 8, 12, tzinfo=timezone.utc)
+    game = {"id": 100, "season": 2026, "start_date": (now + timedelta(hours=4)).isoformat(),
+            "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
+    event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
+        {"key": "totals", "outcomes": [{"name": "Over", "point": 50}, {"name": "Under", "point": 50}]}]}]}
+    alternate = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
+                  "outcomes": [{"name": "Over", "point": 47, "price": -110},
+                               {"name": "Under", "point": 53, "price": -110}]}]}]}
+    row = model.update_game(game, None, event, models, [], now, alternate)
+    assert abs(row["home_projection"] + row["away_projection"] - row["projection"]) <= .01
+    assert row["win_pct"] and row["odds"] == -110
+    other = dict(row, game_id="101", away_team="C", tier="PASS", decision="PASS",
+                 kickoff=(now + timedelta(days=1)).isoformat())
+    with patch.object(model, "REPORT", tmp_path / "README.md"):
+        model.report([other, row], now, [])
+        text = model.REPORT.read_text()
+        assert text.index("Today's Over Totals") < text.index("Upcoming Bowl & CFB Slate")
+        slate = json.loads((tmp_path / "daily_slate.json").read_text())
+        assert len(slate) == 2
+        assert {entry["decision"] for entry in slate} == {row["decision"], "PASS"}
+        with (tmp_path / "history_log.csv").open() as file:
+            assert len(list(csv.DictReader(file))) == 2
+        model.report([other, row], now, [])
+        with (tmp_path / "history_log.csv").open() as file:
+            assert len(list(csv.DictReader(file))) == 2
+
+
+def test_report_separates_eastern_dates_and_preserves_every_evaluated_row(tmp_path):
+    now = datetime(2026, 12, 29, 17, tzinfo=timezone.utc)
+    base = {"year": 2026, "home_team": "Home", "current_total": 50, "projection": 55,
+            "home_projection": 28, "away_projection": 27, "buydown_total": 47,
+            "side": "OVER", "tier": "TOP PRIORITY", "decision": "PLAY", "win_pct": .65,
+            "edge": .08, "odds": -110, "updated_at": now.isoformat(), "reason": "one line", "flags": ""}
+    def row(identifier, kickoff, **changes):
+        return {**base, "game_id": identifier, "away_team": identifier, "kickoff": kickoff, **changes}
+    rows = [
+        row("later", "2026-12-29T23:00:00Z"),
+        row("early", "2026-12-29T19:00:00Z", side="UNDER", buydown_total=53, tier="PASS", decision="PASS"),
+        row("future", "2026-12-30T06:00:00Z"),
+        row("outside", "2027-01-02T18:00:00Z"),
+        row("manual", "2027-02-02T18:00:00Z"),
+        row("legacy", "2026-12-29T20:00:00Z", side="", win_pct="", edge=-4, decision=""),
+    ]
+    with patch.object(model, "REPORT", tmp_path / "README.md"), patch.object(model, "ROOT", tmp_path):
+        model.report(rows, now, [], evaluated_ids={"manual"})
+        text = model.REPORT.read_text()
+        over = text.split("## Today's Over Totals", 1)[1].split("## Today's Under Totals", 1)[0]
+        under = text.split("## Today's Under Totals", 1)[1].split("## Upcoming", 1)[0]
+        upcoming = text.split("## Upcoming", 1)[1]
+        assert over.index("legacy at Home") < over.index("later at Home")
+        assert "early at Home" in under and "early at Home" not in upcoming
+        assert "future at Home" in upcoming and "outside at Home" not in text and "manual at Home" not in text
+        assert "legacy projection; current model unavailable" in over.replace("<br>", " ")
+        exported = json.loads((tmp_path / "daily_slate.json").read_text())
+        assert len(exported) == len(rows)
+        legacy = next(item for item in exported if item["game_id"] == "legacy")
+        assert (legacy["market"], legacy["tier"], legacy["decision"], legacy["edge"], legacy["odds"]) == (
+            "over", "PASS", "PASS", None, None)
+        with (tmp_path / "history_log.csv").open() as file:
+            assert len(list(csv.DictReader(file))) == len(rows)
+
+
+def test_report_omits_started_and_completed_but_preserves_exports(tmp_path):
+    now = datetime(2026, 12, 29, 18, 7, tzinfo=timezone.utc)
+    base = {"year": 2026, "home_team": "Home", "side": "OVER", "flags": "", "tier": "PASS"}
+    rows = [
+        {**base, "game_id": name, "away_team": name, "kickoff": kickoff, **extra}
+        for name, kickoff, extra in [
+            ("Past", "2026-12-29T17:00:00Z", {}),
+            ("At kickoff", now.isoformat(), {}),
+            ("Final", "2026-12-29T19:00:00Z", {"result": "W"}),
+            ("Completed", "2026-12-29T20:00:00Z", {"flags": "COMPLETED"}),
+            ("Locked", "2026-12-29T21:00:00Z", {"flags": "GAME_LOCK"}),
+            ("Today", "2026-12-29T22:00:00Z", {"reason": "wind 15 mph | " + "long explanation " * 12}),
+            ("Future", "2026-12-30T06:00:00Z", {}),
+        ]
+    ]
+    with patch.object(model, "REPORT", tmp_path / "README.md"), patch.object(model, "ROOT", tmp_path):
+        model.report(rows, now, ["ESPN injury data incomplete for 2 game(s); see collection log."])
+        text = model.REPORT.read_text()
+        for name in ("Past", "At kickoff", "Final", "Completed", "Locked"):
+            assert f"{name} at Home" not in text
+        assert "Today at Home" in text.split("## Upcoming")[0]
+        assert "Future at Home" in text.split("## Upcoming")[1]
+        assert "ESPN injuries unavailable" not in text
+        row = next(line for line in text.splitlines() if "Today at Home" in line)
+        assert len(row.split("|")) == 13
+        reason = row.split("|")[-2]
+        assert reason.count("<br>") <= 1 and len(reason.replace("<br>", "")) <= 100
+        assert len(json.loads((tmp_path / "daily_slate.json").read_text())) == len(rows)
+        with (tmp_path / "history_log.csv").open() as file:
+            assert len(list(csv.DictReader(file))) == len(rows)
+
+
+def test_qb_absence_adjusts_projection_without_disqualifying_play():
+    now = datetime(2026, 9, 8, 12, tzinfo=timezone.utc)
+    game = {"id": 100, "season": 2026, "start_date": (now + timedelta(hours=4)).isoformat(),
+            "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
+    event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
+        {"key": "totals", "outcomes": [{"name": "Over", "point": 20}, {"name": "Under", "point": 20}]}]}]}
+    alt = {"bookmakers": [{"key": "x", "markets": [{"key": "alternate_totals",
+             "outcomes": [{"name": "Over", "point": 17, "price": -110}]}]}]}
+    roster = [{"team": "A", "position": "QB", "status": "OUT", "point_adj": -6},
+              {"team": "A", "position": "CB", "status": "OUT"}]
+    healthy = model.update_game(game, None, event, build_models(), [], now, alt)
+    out = model.update_game(game, None, event, build_models(), roster, now, alt)
+    assert abs(out["home_projection"] - healthy["home_projection"] + 5) < .02
+    assert abs(out["away_projection"] - healthy["away_projection"] - 1.2) < .02
+    assert out["decision"] == "PLAY"
+    assert out["tier"] == continuous.tier(out["win_pct"], out["edge"])
+
+
+def test_under_buydown_is_priced_and_grades_in_correct_direction():
+    now = datetime(2026, 9, 8, 12, tzinfo=timezone.utc)
+    game = {"id": 5, "season": 2026, "start_date": (now + timedelta(hours=4)).isoformat(),
+            "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
+    event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [{"key": "totals", "outcomes": [
+        {"name": "Over", "point": 120}, {"name": "Under", "point": 120}]}]}]}
+    alt = {"bookmakers": [{"key": "x", "markets": [{"key": "alternate_totals",
+             "outcomes": [{"name": "Under", "point": 123, "price": -110}]}]}]}
+    row = model.update_game(game, None, event, build_models(), [], now, alt)
+    assert (row["side"], row["buydown_total"], row["odds"]) == ("UNDER", 123, -110)
+    game.update(completed=True, home_points=50, away_points=50)
+    locked = model.update_game(game, row, event, {}, [], now + timedelta(hours=5), alt)
+    assert (locked["result"], locked["buydown_result"]) == ("W", "W")
+
+
+def test_postponement_cancels_existing_play_without_new_market():
+    now = datetime(2026, 9, 8, 12, tzinfo=timezone.utc)
+    game = {"id": 5, "season": 2026, "start_date": (now + timedelta(hours=4)).isoformat(),
+            "home_team": "A", "away_team": "B", "status": "postponed"}
+    row = {"kickoff": game["start_date"], "flags": "", "tier": "TOP PRIORITY", "decision": "PLAY"}
+    result = model.update_game(game, row, None, {}, [], now)
+    assert (result["tier"], result["decision"]) == ("PASS", "PASS")
+    assert "CANCELLED_OR_POSTPONED" in result["flags"]

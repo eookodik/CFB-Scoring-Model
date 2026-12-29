@@ -59,7 +59,7 @@ def decision(row, observed, source, published=None):
         raise ValueError(f"Invalid teams in {source}")
     # PASS and other non-selections are retained until deduplication so a later
     # no-play decision cancels an earlier recommendation.
-    total = decimal(row.get("current_total", ""))
+    total = decimal(row.get("buydown_total", "")) if row.get("win_pct") else decimal(row.get("current_total", ""))
     side = row.get("side", "").strip().upper()
     if not side and total is not None:
         edge = decimal(row.get("edge", ""))
@@ -106,6 +106,9 @@ def report_rows(content, published, source):
                 raise ValueError("Invalid kickoff date")
             kickoff = min(options, key=lambda dt: abs(dt - report_time))
             away, home = columns[1].split(" at ", 1)
+            if len(columns) >= 11 and re.match(r"^(OVER|UNDER)\s", columns[5]):
+                # The CSV is the canonical source for priced continuous-model decisions.
+                continue
             row = {"kickoff": kickoff.isoformat(), "away_team": away, "home_team": home,
                    "current_total": columns[2].split("/")[-1].strip(), "edge": columns[4],
                    "tier": columns[7], "flags": columns[8]}

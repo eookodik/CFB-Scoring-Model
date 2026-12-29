@@ -1,49 +1,40 @@
 # College football totals
 
-Updated: 2026-12-29 01:07 PM EST
+Updated: 2026-12-29 01:24 PM EST
 
-Paper record (W-L-P; non-PASS picks excluding retrospective entries): main **9-2-0**; hypothetical buy-down **10-1-0**.
+## PLAY vs. PASS Performance Scorecard
 
-Open / current are observed or manually supplied lines; they may not be the actual market open/close.
+| Decision | W-L-P | Win % |
+|---|---:|---:|
+| PLAY | 9-2-0 | 81.8% |
+| PASS | 6-6-0 | 50.0% |
 
-- Forecast weather unavailable for Buffalo at North Texas: kickoff has passed.
-- ESPN injuries unavailable for East Carolina at South Carolina (ValueError).
-- ESPN injuries unavailable for Oklahoma State at Clemson (ValueError).
-- ESPN injuries unavailable for Houston at Oregon (ValueError).
-- ESPN injuries unavailable for Louisville at Auburn (ValueError).
-- ESPN injuries unavailable for Penn State at Kentucky (ValueError).
-- ESPN injuries unavailable for Miami at Utah (ValueError).
-- ESPN injuries unavailable for Florida at Nebraska (ValueError).
-- ESPN injuries unavailable for SMU at UCLA (ValueError).
-- ESPN injuries unavailable for USC at Ole Miss (ValueError).
-- ESPN injuries unavailable for Baylor at Missouri (ValueError).
-- ESPN injuries unavailable for Iowa at Notre Dame (ValueError).
-- ESPN injuries unavailable for BYU at Georgia (ValueError).
-- ESPN injuries unavailable for Texas at Wake Forest (ValueError).
-- ESPN injuries unavailable for Oklahoma at Wisconsin (ValueError).
-- ESPN injuries unavailable for Memphis at Louisiana Tech (ValueError).
-- ESPN injuries unavailable for Ohio at North Dakota State (ValueError).
-- ESPN injuries unavailable for Iowa State at LSU (ValueError).
+Data notices: 1 (see collection log).
+Live collection unavailable; showing existing records.
 
-| Kickoff (ET) | Game | Open / current | Projection | Edge | Buy-down / edge | Alt offered | Tier | Flags | Roster adj. | Style adj. | Reason |
-|---|---|---:|---:|---:|---:|---|---|---|---:|---:|---|
-| Tue Dec 15 09:00 PM EST | Buffalo at North Texas | 57.5 / 56.5 | 58.16 | 1.66 | 53.5 / 4.66 | unknown | LEAN | GAME_LOCK, MANUAL, PORTAL_REVIEW, RETROSPECTIVE | 0.0 | — | Weather and QB status unavailable; Play: +1.7 prior edge |
-| Mon Dec 28 02:00 PM EST | Army at Virginia Tech | 49.5 / 38.5 | 50.5 | 12.0 | 35.5 / 15.0 | yes | PASS | ANTI_STEAM, GAME_LOCK, WEATHER_PENALTY | 0.0 | -0.27 | Annapolis outdoor: 45°F, 19 mph wind, 93% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: total moved down, weather -2.0 pts |
-| Mon Dec 28 05:00 PM EST | Duke at Arizona | 51.5 / 50.5 | 52.58 | 2.08 | 47.5 / 5.08 | yes | PASS | BLOCKED_GRINDER, GAME_LOCK [BLOCKED: Slow Grinder both defenses <=22.5 PPG] | 0.0 | -0.79 | San Diego outdoor: 68°F, 11 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup |
-| Tue Dec 29 02:00 PM EST | East Carolina at South Carolina | 46.5 / 47.5 | 46.65 | -0.85 | 44.5 / 2.15 | yes | PASS | STARTER_OUT | -1.0 | -1.66 | Birmingham outdoor: 48°F, 9 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold |
-| Tue Dec 29 05:30 PM EST | Oklahoma State at Clemson | 51.5 / 49.5 | 47.91 | -1.59 | 46.5 / 1.41 | yes | PASS | ANTI_STEAM, QB_OUT, STARTER_OUT | -5.5 | -0.16 | Orlando outdoor: 59°F, 9 mph wind, 0% precipitation chance; Oklahoma State QB opt out: unknown qb (-6.0 pt adj); Pass: starting QB out, replacement unverified |
-| Tue Dec 29 09:00 PM EST | Houston at Oregon | 56.5 / 60.5 | 57.63 | -2.87 | 57.5 / 0.13 | yes | PASS | — | 0.0 | -0.75 | Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold |
-| Wed Dec 30 11:30 AM EST | Louisville at Auburn | 49.5 / 49.5 | 45.17 | -4.33 | 46.5 / -1.33 | yes | PASS | QB_OUT, STARTER_OUT | -6.0 | -1.03 | Jacksonville outdoor: 45°F, 6 mph wind, 0% precipitation chance; Louisville QB injury: unknown qb (-6.0 pt adj); Pass: starting QB out, replacement unverified |
-| Wed Dec 30 03:00 PM EST | Penn State at Kentucky | 44.5 / 44.5 | 47.92 | 3.42 | 41.5 / 6.42 | no | STRONG LEAN | — | 0.0 | -0.71 | Nashville outdoor: 42°F, 1 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Play: +3.4 edge |
-| Wed Dec 30 07:30 PM EST | Miami at Utah | 59.5 / 61.5 | 60.33 | -1.17 | 58.5 / 1.83 | yes | PASS | — | 0.0 | -0.46 | Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold |
-| Thu Dec 31 12:00 PM EST | Florida at Nebraska | 47.5 / 47.5 | 49.13 | 1.63 | 44.5 / 4.63 | yes | PASS | BLOCKED_GRINDER [BLOCKED: Slow Grinder both defenses <=22.5 PPG] | 0.0 | -1.27 | Tampa outdoor: 60°F, 10 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup |
-| Thu Dec 31 02:00 PM EST | SMU at UCLA | 48.5 / 48.5 | 49.73 | 1.23 | 45.5 / 4.23 | no | PASS | — | 0.0 | -1.29 | El Paso outdoor: 58°F, 4 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold |
-| Thu Dec 31 03:45 PM EST | USC at Ole Miss | 61.5 / 66.5 | 61.23 | -5.27 | 63.5 / -2.27 | no | PASS | — | 0.0 | -1.01 | Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold |
-| Thu Dec 31 07:30 PM EST | Baylor at Missouri | 41.5 / 42.5 | 33.37 | -9.13 | 39.5 / -6.13 | no | PASS | QB_OUT, STARTER_OUT | -12.0 | -0.7 | Indoor dome; Missouri QB opt out: unknown qb (-6.0 pt adj); Baylor QB portal: unknown qb (-6.0 pt adj); Pass: starting QB out, replacement unverified |
-| Fri Jan 01 12:00 PM EST | Iowa at Notre Dame | 43.5 / 43.5 | 46.68 | 3.18 | 40.5 / 6.18 | yes | PASS | BLOCKED_GRINDER [BLOCKED: Slow Grinder both defenses <=22.5 PPG] | 0.0 | -0.49 | Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup |
-| Fri Jan 01 04:00 PM EST | BYU at Georgia | 49.5 / 49.5 | 52.96 | 3.46 | 46.5 / 6.46 | yes | PASS | BLOCKED_GRINDER, STARTER_OUT [BLOCKED: Slow Grinder both defenses <=22.5 PPG] | 1.25 | -0.81 | Indoor dome; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup |
-| Fri Jan 01 08:00 PM EST | Texas at Wake Forest | 51.5 / 43.5 | 51.19 | 7.69 | 40.5 / 10.69 | yes | PASS | ANTI_STEAM, BLOCKED_GRINDER, WEATHER_PENALTY [BLOCKED: Slow Grinder both defenses <=22.5 PPG] | 0.0 | -0.23 | Pasadena outdoor: 53°F, 6 mph wind, 100% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup, weather -2.0 pts |
-| Sat Jan 02 12:00 PM EST | Oklahoma at Wisconsin | 37.5 / 37.5 | 40.89 | 3.39 | 34.5 / 6.39 | no | PASS | BLOCKED_GRINDER [BLOCKED: Slow Grinder both defenses <=22.5 PPG] | 0.0 | -0.98 | Orlando outdoor: 66°F, 4 mph wind, 0% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: slow-grinder matchup |
-| Sat Jan 02 03:30 PM EST | Memphis at Louisiana Tech | 55.5 / 55.5 | 57.55 | 2.05 | 52.5 / 5.05 | no | LEAN | — | 0.0 | 0.32 | University Park outdoor: 71°F, 12 mph wind, 10% precipitation chance; No starting QB absence recorded (feed may be incomplete); Play: +2.0 edge |
-| Sat Jan 02 04:30 PM EST | Ohio at North Dakota State | 44.5 / 44.5 | 45.06 | 0.56 | 41.5 / 3.56 | no | PASS | BLOCKED_TWO_SIDED, WEATHER_PENALTY [BLOCKED: Two-Sided Floor 17.3 <17.5 team points] | 0.0 | -0.87 | Tucson outdoor: 55°F, 20 mph wind, 82% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: low projected team scoring, weather -2.0 pts |
-| Sat Jan 02 07:30 PM EST | Iowa State at LSU | 52.5 / 52.5 | 53.26 | 0.76 | 49.5 / 3.76 | no | PASS | — | 0.0 | -1.13 | Memphis outdoor: 59°F, 6 mph wind, 4% precipitation chance; No starting QB absence recorded (feed may be incomplete); Pass: edge below play threshold |
+## Today's Over Totals
+
+| Start ET | Matchup | Away | Home | Total | Pick / Odds | Edge | Win % | Tier | Decision | Reason |
+|---|---|---:|---:|---:|---|---:|---:|---|---|---|
+| Dec 29 2:00 PM | East Carolina at South Carolina | — | — | 46.6 | OVER 44.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Dec 29 5:30 PM | Oklahoma State at Clemson | — | — | 47.9 | OVER 46.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Dec 29 9:00 PM | Houston at Oregon | — | — | 57.6 | OVER 57.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+
+## Today's Under Totals
+
+| Start ET | Matchup | Away | Home | Total | Pick / Odds | Edge | Win % | Tier | Decision | Reason |
+|---|---|---:|---:|---:|---|---:|---:|---|---|---|
+| — | No games | — | — | — | — | — | — | — | — | — |
+
+## Upcoming Bowl & CFB Slate (Next 72 Hours)
+
+| Start ET | Matchup | Away | Home | Total | Pick / Odds | Edge | Win % | Tier | Decision | Reason |
+|---|---|---:|---:|---:|---|---:|---:|---|---|---|
+| Dec 30 11:30 AM | Louisville at Auburn | — | — | 45.2 | OVER 46.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Dec 30 3:00 PM | Penn State at Kentucky | — | — | 47.9 | OVER 41.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Dec 30 7:30 PM | Miami at Utah | — | — | 60.3 | OVER 58.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Dec 31 12:00 PM | Florida at Nebraska | — | — | 49.1 | OVER 44.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Dec 31 2:00 PM | SMU at UCLA | — | — | 49.7 | OVER 45.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Dec 31 3:45 PM | USC at Ole Miss | — | — | 61.2 | OVER 63.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Dec 31 7:30 PM | Baylor at Missouri | — | — | 33.4 | OVER 39.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
+| Jan 01 12:00 PM | Iowa at Notre Dame | — | — | 46.7 | OVER 40.5 / — | — | — | PASS | PASS | Pass: legacy projection; current model<br>unavailable. |
