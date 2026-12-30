@@ -19,8 +19,11 @@ Locally, install `requirements.txt`, set the keys, and run
 plays. `python -m pytest` runs the offline tests when pytest is installed.
 
 The collector writes `results/README.md`, `results/daily_slate.json`,
-`results/history_log.csv`, and `data/daily_market_log.csv`. Its workflow
-dispatches `model-updated` to `eookodik/Cross-Sport-Parlay-Builder` after
+`results/history_log.csv`, and `data/daily_market_log.csv`. It
+also persists first verified PLAY entries in `data/daily_locks.json`, separately
+from continuously re-evaluated current decisions and offers. The slate JSON
+exposes `original_entry`; the table shows entry line/odds beneath the current pick.
+Its workflow dispatches `model-updated` to `eookodik/Cross-Sport-Parlay-Builder` after
 publishing on `main`; set `GH_PAT` with access to that repository if the
 default token cannot dispatch there.
 
@@ -45,3 +48,5 @@ fractions or percentages. Set `starting_db` to `no` for a nonstarting
 defensive player; manual defensive entries otherwise count as starters.
 ESPN's incomplete public feed is not proof that
 unlisted players are available; review the collection logs for missing data.
+Team news supplements the injury feed with named starter opt-outs, portal
+departures, and bowl absences. Empty feeds display `No official report`.

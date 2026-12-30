@@ -31,6 +31,9 @@ class ModelTests(unittest.TestCase):
         patcher = patch.object(model, "collect_espn_injuries")
         patcher.start()
         self.addCleanup(patcher.stop)
+        news = patch.object(model, "collect_espn_news")
+        news.start()
+        self.addCleanup(news.stop)
         network = patch.object(model.requests, "get", side_effect=AssertionError("unexpected network request"))
         network.start()
         self.addCleanup(network.stop)
@@ -292,7 +295,7 @@ class ModelTests(unittest.TestCase):
 
     def test_buy_down_tier_thresholds_and_guardrails(self):
         cases = [(.58, .06, "TOP PRIORITY"), (.579, .06, "STRONG LEAN"),
-                 (.55, .035, "STRONG LEAN"), (.55, .0349, "PASS"),
+                 (.55, .035, "STRONG LEAN"), (.55, .0349, "LEAN"),
                  (.549, .2, "PASS"), (.9, None, "PASS")]
         for win, edge, expected in cases:
             with self.subTest(win=win, edge=edge):
@@ -314,11 +317,11 @@ class ModelTests(unittest.TestCase):
                 ({"bookmakers": [{"key": "fanduel", "markets": None}]}, "unknown", 47),
                 (alternate("draftkings", 47), "unknown", 47),
                 (alternate("fanduel", 46, -110), "unknown", 47),
-                (alternate("fanduel", 48, -110), "yes", 48),
+                (alternate("fanduel", 48, -110), "unknown", 47),
                 (alternate("fanduel", 47.5, -165), "yes", 47.5),
                 (alternate("fanduel", 46.5, -110), "yes", 46.5),
                 (alternate("fanduel", 47, 100), "yes", 47),
-                (alternate("fanduel", 47, -166), "yes", 47),
+                (alternate("fanduel", 47, -166), "unknown", 47),
                 (alternate("fanduel", 47, -110, "Under"), "unknown", 47),
                 (alternate("fanduel", 47, -110), "yes", 47)]:
             with self.subTest(alt=alt):
@@ -479,9 +482,11 @@ class ModelTests(unittest.TestCase):
                 "homeTeam": "A", "awayTeam": "B", "homePoints": None, "awayPoints": None,
                 "venueId": 10, "completed": False}
         event = {"id": "odds-id", "home_team": "A Tigers", "away_team": "B Bears",
-                 "commence_time": game["startDate"], "bookmakers": [{"key": "x", "markets": [
+                 "commence_time": game["startDate"], "bookmakers": [{"key": "fanduel", "markets": [
                      {"key": "totals", "outcomes": [{"name": "Over", "point": 50}, {"name": "Under", "point": 50}]}]}]}
         sp = [{"team": team, "offense": {"rating": 20}, "defense": {"rating": 20}} for team in ("A", "B")]
+        alternate = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
+                     "outcomes": [{"name": "Over", "point": 47, "price": -110}]}]}]}
         def cfbd(path, api_key, **params):
             return ([dict(game)] if path == "/games" and params["seasonType"] == "regular"
                     else sp if path == "/ratings/sp"
@@ -501,7 +506,7 @@ class ModelTests(unittest.TestCase):
                  patch.object(model, "fetch", return_value={"hourly": {
                      "time": ["2026-09-05T20:00"], "wind_speed_10m": [18], "wind_gusts_10m": [25],
                      "temperature_2m": [70], "precipitation_probability": [0]}}) as forecast, \
-                 patch.object(model, "odds", side_effect=lambda path, *a, **k: [event] if path == "/odds" else {}) as odds_mock:
+                 patch.object(model, "odds", side_effect=lambda path, *a, **k: [event] if path == "/odds" else alternate) as odds_mock:
                 model.main()
                 with (path / "log.csv").open() as f:
                     row = next(csv.DictReader(f))
@@ -509,11 +514,15 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(row["projection"], "51.8")
                 odds_mock.assert_any_call("/events/odds-id/odds", "test",
                                           markets="alternate_totals", oddsFormat="american")
-                self.assertEqual(row["tier"], "PASS")
-                self.assertIn("ALT_PRICE_UNAVAILABLE", row["flags"])
+                self.assertEqual((row["tier"], row["decision"]), ("TOP PRIORITY", "PLAY"))
+                self.assertNotIn("ALT_PRICE_UNAVAILABLE", row["flags"])
+                entry = json.loads((path / "daily_locks.json").read_text())["7"]
+                self.assertEqual((entry["line"], entry["odds"]), (47, -110))
+                exported = json.loads((path / "daily_slate.json").read_text())[0]
+                self.assertEqual(exported["original_entry"], entry)
                 parsed = grade_cfb.csv_rows((path / "log.csv").read_text(),
                                             datetime(2026, 9, 1, tzinfo=timezone.utc), "test")
-                self.assertEqual(parsed[0]["tier"], "PASS")
+                self.assertEqual(parsed[0]["tier"], "TOP PRIORITY")
                 self.assertEqual(forecast.call_args.args[1]["wind_speed_unit"], "mph")
                 self.assertTrue(all(call.args[0] not in {"/games/weather", "/player/portal"}
                                     for call in cfbd_mock.call_args_list))
