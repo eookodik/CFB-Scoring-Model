@@ -17,6 +17,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: model or price unavailable.",
+    "original_entry": null,
     "updated_at": "2026-12-16T15:38:31.248562+00:00"
   },
   {
@@ -37,6 +38,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
+    "original_entry": null,
     "updated_at": "2026-12-29T18:43:16.115825+00:00"
   },
   {
@@ -57,6 +59,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "61F, 8 mph; Clemson defense +1.2 opponent, Oklahoma State QB TIER_3 -5.0; 2.45 plays/min, 11.8% explosive; PASS: 39.3 proj (-32.2% edge).",
+    "original_entry": null,
     "updated_at": "2026-12-29T21:51:25.334445+00:00"
   },
   {
@@ -77,6 +80,7 @@
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
     "reason": "Indoor; QB/roster data may be incomplete; 2.39 plays/min, 12.1% explosive; TOP PRIORITY: 66.8 proj (+14.7% edge).",
+    "original_entry": null,
     "updated_at": "2026-12-30T01:53:15.107086+00:00"
   },
   {
@@ -97,6 +101,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "48F, 6 mph | OUT: Louisville QB1",
+    "original_entry": null,
     "updated_at": "2026-12-30T16:29:44.433489+00:00"
   },
   {
@@ -111,13 +116,21 @@
     "away_projection": 27.1,
     "home_projection": 23.51,
     "projection": 50.61,
-    "edge": 0.156523,
+    "edge": 0.153245,
     "win_pct": 0.750019,
-    "odds": -146.0,
+    "odds": -148.0,
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
-    "reason": "42F, 2 mph | Full starters",
-    "updated_at": "2026-12-30T16:29:44.591329+00:00"
+    "reason": "42F, 2 mph | No official report",
+    "original_entry": {
+      "kickoff": "2026-12-30T20:00:00.000Z",
+      "locked_at": "2026-12-30T16:29:44.591329+00:00",
+      "main_line": 44.5,
+      "line": 41.5,
+      "odds": -146.0,
+      "bookmaker": "fanduel"
+    },
+    "updated_at": "2026-12-30T16:53:36.905620+00:00"
   },
   {
     "game_id": "401874299",
@@ -134,10 +147,18 @@
     "edge": 0.020462,
     "win_pct": 0.612299,
     "odds": -145.0,
-    "decision": "PASS",
-    "tier": "PASS",
-    "reason": "Indoor | Full starters",
-    "updated_at": "2026-12-30T16:29:44.703970+00:00"
+    "decision": "PLAY",
+    "tier": "LEAN",
+    "reason": "Indoor | No official report",
+    "original_entry": {
+      "kickoff": "2026-12-31T00:30:00.000Z",
+      "locked_at": "2026-12-30T16:53:37.049067+00:00",
+      "main_line": 62.5,
+      "line": 59.5,
+      "odds": -145.0,
+      "bookmaker": "draftkings"
+    },
+    "updated_at": "2026-12-30T16:53:37.049067+00:00"
   },
   {
     "game_id": "401874429",
@@ -156,8 +177,9 @@
     "odds": -158.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "58F, 10 mph | Full starters",
-    "updated_at": "2026-12-30T16:29:44.803080+00:00"
+    "reason": "58F, 10 mph | No official report",
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:37.165820+00:00"
   },
   {
     "game_id": "401874396",
@@ -171,13 +193,14 @@
     "away_projection": 18.35,
     "home_projection": 24.18,
     "projection": 42.53,
-    "edge": -0.225044,
+    "edge": -0.228072,
     "win_pct": 0.384331,
-    "odds": -156.0,
+    "odds": -158.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "61F, 3 mph | Full starters",
-    "updated_at": "2026-12-30T16:29:44.984437+00:00"
+    "reason": "61F, 3 mph | No official report",
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:37.389824+00:00"
   },
   {
     "game_id": "401874430",
@@ -196,8 +219,16 @@
     "odds": -162.0,
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
-    "reason": "Indoor | Full starters",
-    "updated_at": "2026-12-30T16:29:45.099303+00:00"
+    "reason": "Indoor | No official report",
+    "original_entry": {
+      "kickoff": "2026-12-31T20:45:00.000Z",
+      "locked_at": "2026-12-30T16:29:45.099303+00:00",
+      "main_line": 67.5,
+      "line": 64.5,
+      "odds": -162.0,
+      "bookmaker": "fanduel"
+    },
+    "updated_at": "2026-12-30T16:53:37.556396+00:00"
   },
   {
     "game_id": "401874431",
@@ -217,7 +248,8 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor | OUT: Missouri QB1; Baylor QB1",
-    "updated_at": "2026-12-30T16:29:45.240750+00:00"
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:37.746874+00:00"
   },
   {
     "game_id": "401874320",
@@ -236,8 +268,9 @@
     "odds": -146.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Indoor | Full starters",
-    "updated_at": "2026-12-30T16:29:45.392844+00:00"
+    "reason": "Indoor | No official report",
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:37.857497+00:00"
   },
   {
     "game_id": "401874342",
@@ -247,17 +280,18 @@
     "market": "over",
     "main_line": 49.5,
     "buy_down_line": 46.5,
-    "alternate_available": "yes",
+    "alternate_available": "unknown",
     "away_projection": 16.35,
     "home_projection": 32.52,
     "projection": 48.87,
-    "edge": -0.063921,
+    "edge": null,
     "win_pct": 0.569778,
-    "odds": -173.0,
+    "odds": null,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor | OUT: BYU 1 DEF starters",
-    "updated_at": "2026-12-30T16:29:45.554526+00:00"
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:38.062800+00:00"
   },
   {
     "game_id": "401874321",
@@ -271,13 +305,14 @@
     "away_projection": 22.33,
     "home_projection": 16.44,
     "projection": 38.77,
-    "edge": -0.175006,
+    "edge": -0.169266,
     "win_pct": 0.449054,
-    "odds": -166.0,
+    "odds": -162.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "54F, 4 mph | Full starters",
-    "updated_at": "2026-12-30T16:29:45.665319+00:00"
+    "reason": "54F, 4 mph, rain | No official report",
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:38.257006+00:00"
   },
   {
     "game_id": "401874432",
@@ -287,17 +322,18 @@
     "market": "over",
     "main_line": 38.5,
     "buy_down_line": 35.5,
-    "alternate_available": "yes",
+    "alternate_available": "unknown",
     "away_projection": 14.08,
     "home_projection": 15.53,
     "projection": 29.61,
-    "edge": -0.295655,
+    "edge": null,
     "win_pct": 0.331211,
-    "odds": -168.0,
+    "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "66F, 3 mph | Full starters",
-    "updated_at": "2026-12-30T16:29:45.790201+00:00"
+    "reason": "66F, 3 mph | No official report",
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:38.371789+00:00"
   },
   {
     "game_id": "401874433",
@@ -316,8 +352,16 @@
     "odds": -161.0,
     "decision": "PLAY",
     "tier": "STRONG LEAN",
-    "reason": "71F, 14 mph | Full starters",
-    "updated_at": "2026-12-30T16:29:45.890104+00:00"
+    "reason": "71F, 14 mph | No official report",
+    "original_entry": {
+      "kickoff": "2027-01-02T20:30:00.000Z",
+      "locked_at": "2026-12-30T16:29:45.890104+00:00",
+      "main_line": 55.5,
+      "line": 52.5,
+      "odds": -161.0,
+      "bookmaker": "draftkings"
+    },
+    "updated_at": "2026-12-30T16:53:38.491971+00:00"
   },
   {
     "game_id": "401923399",
@@ -336,8 +380,9 @@
     "odds": -160.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "55F, 20 mph | Full starters",
-    "updated_at": "2026-12-30T16:29:46.000169+00:00"
+    "reason": "55F, 20 mph, rain | No official report",
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:38.657844+00:00"
   },
   {
     "game_id": "401874395",
@@ -347,16 +392,17 @@
     "market": "over",
     "main_line": 52.5,
     "buy_down_line": 49.5,
-    "alternate_available": "yes",
+    "alternate_available": "unknown",
     "away_projection": 20.88,
     "home_projection": 33.79,
     "projection": 54.67,
-    "edge": 0.01671,
+    "edge": null,
     "win_pct": 0.649063,
-    "odds": -172.0,
+    "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "58F, 6 mph | Full starters",
-    "updated_at": "2026-12-30T16:29:46.168834+00:00"
+    "reason": "58F, 6 mph | No official report",
+    "original_entry": null,
+    "updated_at": "2026-12-30T16:53:38.766273+00:00"
   }
 ]
