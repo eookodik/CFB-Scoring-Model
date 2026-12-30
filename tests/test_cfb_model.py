@@ -38,12 +38,12 @@ class ModelTests(unittest.TestCase):
     def test_odds_requests_always_restrict_bookmakers(self):
         with patch.object(model, "fetch", return_value={}) as fetch:
             model.odds("/odds", "key", regions="us", markets="totals")
-            model.odds("/events/123/odds", "key", markets="alternate_totals",
+            model.odds("/events/123/odds", "key", markets="totals_alternate",
                        bookmakers="other")
         for call in fetch.call_args_list:
             self.assertEqual(call.args[1]["bookmakers"], "fanduel,draftkings")
         self.assertEqual(fetch.call_args_list[0].args[1]["markets"], "totals")
-        self.assertEqual(fetch.call_args_list[1].args[1]["markets"], "alternate_totals")
+        self.assertEqual(fetch.call_args_list[1].args[1]["markets"], "totals_alternate")
 
     def test_recent_style_uses_last_five_completed_games_and_both_sides(self):
         target = {"id": 99, "start_date": "2026-09-10T20:00:00Z"}
@@ -298,25 +298,34 @@ class ModelTests(unittest.TestCase):
             with self.subTest(win=win, edge=edge):
                 self.assertEqual(model.continuous.tier(win, edge), expected)
 
-    def test_buy_down_requires_exact_alternate_from_same_book(self):
+    def test_buy_down_requires_qualifying_alternate_from_same_book(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
                 "home_team": "A", "away_team": "B"}
-        event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
+        event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
             {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
                                             {"name": "Under", "point": 50}]}]}]}
         now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
-        def alternate(book, point):
+        def alternate(book, point, price=-110, side="Over"):
             return {"bookmakers": [{"key": book, "markets": [
-                {"key": "alternate_totals", "outcomes": [{"name": "Over", "point": point, "price": -110}]}]}]}
+                {"key": "totals_alternate", "outcomes": [{"name": side, "point": point, "price": price}]}]}]}
 
-        for alt, availability in [(None, "unknown"), (alternate("y", 47), "no"),
-                                  (alternate("x", 46.5), "no"), (alternate("x", 47), "yes")]:
+        for alt, availability, target in [
+                (None, "unknown", 50), ({"bookmakers": None}, "unknown", 50),
+                ({"bookmakers": [{"key": "fanduel", "markets": None}]}, "unknown", 50),
+                (alternate("draftkings", 47), "no", 50),
+                (alternate("fanduel", 46, -110), "no", 50),
+                (alternate("fanduel", 47.5, -165), "yes", 47.5),
+                (alternate("fanduel", 46.5, -110), "yes", 46.5),
+                (alternate("fanduel", 47, 100), "yes", 47),
+                (alternate("fanduel", 47, -166), "no", 50),
+                (alternate("fanduel", 47, -110, "Under"), "no", 50),
+                (alternate("fanduel", 47, -110), "yes", 47)]:
             with self.subTest(alt=alt):
-                row = model.update_game(game, None, event, models_for("A", "B"), [], now, alt)
-                self.assertEqual(row["buydown_total"], 47)
+                row = model.update_game(game, None, event, models_for("A", "B", points=40), [], now, alt)
+                self.assertEqual(row["buydown_total"], target)
                 self.assertEqual(row["alternate_available"], availability)
                 if availability == "yes":
-                    self.assertEqual(row["odds"], -110)
+                    self.assertEqual(row["odds"], alt["bookmakers"][0]["markets"][0]["outcomes"][0]["price"])
                     self.assertEqual(row["tier"], "TOP PRIORITY")
                 else:
                     self.assertEqual(row["tier"], "PASS")
@@ -336,6 +345,82 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(row["away_projection"], base["away_projection"])
         self.assertLess(row["win_pct"], base["win_pct"])
 
+    def test_bowl_replacements_and_defensive_absences_are_symmetric(self):
+        game = {"home_team": "A", "away_team": "B", "seasonType": "postseason"}
+        self.assertEqual(model.replacement_adjustment({"repl_games_started": 5}, True), -1.5)
+        self.assertEqual(model.replacement_adjustment({"repl_stars": 4}, True), -.5)
+        self.assertEqual(model.replacement_adjustment({"repl_recruit_rank": 150}, True), -.5)
+        self.assertEqual(model.replacement_adjustment({"repl_stars": 5, "repl_class": "junior"}, True), -3.5)
+        self.assertEqual(model.replacement_adjustment({"repl_stars": 5, "repl_class": "RS FR"}, True), -.5)
+        self.assertEqual(model.replacement_adjustment({"repl_ypa": 8}, True), -3.5)
+        missing = [{"team": "B", "position": p, "status": "OUT"}
+                   for p in ("CB", "S", "EDGE", "LB", "CB")]
+        missing += [{"team": "B", "position": "LB", "status": "QUESTIONABLE"},
+                    {"team": "B", "position": "CB", "status": "OUT", "starting_db": "no"},
+                    {"team": "A", "position": "QB", "status": "OUT"}]
+        adjustment, _ = model.team_roster_adjustments(game, missing, set())
+        self.assertEqual(adjustment, {"home": 3.0, "away": 0.0})
+
+    def test_bowl_heavy_favorite_boost_requires_depleted_opposing_defense(self):
+        game = {"home_team": "A", "away_team": "B", "seasonType": "postseason"}
+        roster = [{"team": "B", "position": "LB", "status": "OPT_OUT"}]
+        models = models_for("A", "B")
+        favorite, boost = model.bowl_favorite_boost(game, -14, models, {"home": {"explosive": .2}}, roster)
+        self.assertEqual(favorite, "home")
+        self.assertAlmostEqual(boost, .54)
+        self.assertEqual(model.bowl_favorite_boost(game, -13.5, models, {}, roster), (None, 0))
+        self.assertEqual(model.bowl_favorite_boost(game, 14, models, {}, roster), (None, 0))
+        self.assertEqual(model.bowl_favorite_boost({**game, "seasonType": "regular"}, -20, models, {}, roster),
+                         (None, 0))
+
+    def test_draftkings_offer_uses_its_own_main_line(self):
+        game = {"id": 1, "season": 2026, "seasonType": "postseason", "start_date": "2026-09-01T20:00:00Z",
+                "home_team": "A", "away_team": "B"}
+        def book(name, total):
+            return {"key": name, "markets": [{"key": "totals", "outcomes": [
+                {"name": "Over", "point": total}, {"name": "Under", "point": total}]}]}
+        event = {"home_team": "A", "bookmakers": [book("fanduel", 50), book("draftkings", 52)]}
+        alt = {"bookmakers": [{"key": "draftkings", "markets": [{"key": "totals_alternate",
+               "outcomes": [{"name": "Over", "point": 49, "price": -165}]}]}]}
+        row = model.update_game(game, None, event, models_for("A", "B", points=40), [],
+                                datetime(2026, 9, 1, 18, tzinfo=timezone.utc), alt)
+        self.assertEqual((row["bookmaker"], row["current_total"], row["buydown_total"], row["decision"]),
+                         ("draftkings", 52, 49, "PLAY"))
+
+    def test_no_qualifying_offer_renders_main_line_and_pass(self):
+        game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
+                "home_team": "A", "away_team": "B"}
+        event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
+            {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
+                                            {"name": "Under", "point": 50}]}]}]}
+        alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "totals_alternate",
+               "outcomes": [{"name": "Over", "point": 47, "price": -166}]}]}]}
+        now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
+        row = model.update_game(game, None, event, models_for("A", "B", points=40), [], now, alt)
+        with tempfile.TemporaryDirectory() as temp, patch.object(model, "REPORT", Path(temp) / "README.md"):
+            model.report([row], now, [])
+            report = model.REPORT.read_text()
+            self.assertIn("OVER 50.0 / —", report)
+            self.assertIn("PASS (No 3-pt alt offered)", report)
+            self.assertNotIn("TOP PRIORITY:", report)
+            slate = json.loads((Path(temp) / "daily_slate.json").read_text())
+            self.assertIsNone(slate[0]["buy_down_line"])
+            self.assertEqual(slate[0]["decision"], "PASS")
+
+    def test_unverified_pregame_play_is_invalidated_but_locked_history_is_preserved(self):
+        now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
+        rows = {"future": {"kickoff": "2026-09-01T20:00:00Z", "flags": "", "tier": "TOP PRIORITY",
+                           "decision": "PLAY", "current_total": 50, "buydown_total": 47,
+                           "odds": -110, "edge": .2, "win_pct": .8},
+                "past": {"kickoff": "2026-09-01T17:00:00Z", "flags": "GAME_LOCK",
+                         "decision": "PLAY"}}
+        model.invalidate_unverified(rows, now)
+        self.assertEqual((rows["future"]["decision"], rows["future"]["buydown_total"],
+                          rows["future"]["odds"], rows["future"]["alternate_available"]),
+                         ("PASS", 50, "", "unknown"))
+        self.assertEqual(rows["past"]["decision"], "PLAY")
+        self.assertIn("MODEL_STALE", rows["future"]["flags"])
+
     def test_lock_preserves_decision_and_grades(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
                 "home_team": "A", "away_team": "B", "completed": False,
@@ -350,7 +435,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(row["projection"], 67.9)
         self.assertEqual(row["tier"], "PASS")
         self.assertNotIn("BLOWOUT", row["flags"])
-        self.assertEqual(row["buydown_total"], 47)
+        self.assertEqual(row["buydown_total"], 50)
         game.update(completed=True, home_points=24, away_points=26)
         event["bookmakers"][0]["markets"][0]["outcomes"][0]["point"] = 99
         after = datetime(2026, 9, 2, tzinfo=timezone.utc)
@@ -358,7 +443,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(locked["current_total"], 50)
         self.assertEqual(locked["close_total"], 50)
         self.assertEqual(locked["result"], "P")
-        self.assertEqual(locked["buydown_result"], "W")
+        self.assertEqual(locked["buydown_result"], "P")
         self.assertIn("GAME_LOCK", locked["flags"])
 
     def test_market_steam_and_book_consistency(self):
@@ -370,7 +455,7 @@ class ModelTests(unittest.TestCase):
         now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
         row = model.update_game(game, None, event(55), models_for("A", "B", points=36), [], now)
         same = model.update_game(game, row, event(50, "other"), models_for("A", "B", points=36), [], now)
-        self.assertEqual(same["current_total"], 55)
+        self.assertEqual(same["current_total"], 50)
         changed = model.update_game(game, row, event(53.5), models_for("A", "B", points=36), [], now)
         self.assertEqual(changed["open_total"], 55)
         self.assertNotIn("ANTI_STEAM", changed["flags"])
@@ -379,7 +464,7 @@ class ModelTests(unittest.TestCase):
     def test_earlier_rescheduled_kickoff_locks_existing_snapshot(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
                 "home_team": "A", "away_team": "B"}
-        event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
+        event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
             {"key": "totals", "outcomes": [{"name": "Over", "point": 50}, {"name": "Under", "point": 50}]}]}]}
         before = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
         row = model.update_game(game, None, event, models_for("A", "B", points=35), [], before)
@@ -623,7 +708,7 @@ class ModelTests(unittest.TestCase):
                 report = (path / "report.md").read_text()
                 self.assertIn("Away 0 at Home 0", report)
                 self.assertIn("Away 1 at Home 1", report)
-                self.assertEqual(report.count("Pass: model or paired total unavailable."), 2)
+                self.assertEqual(report.count("model or paired total unavailable."), 2)
                 self.assertEqual(model.read_log(), {})
                 slate = json.loads((path / "daily_slate.json").read_text())
                 self.assertEqual([row["main_line"] for row in slate], [50, None])
@@ -990,7 +1075,7 @@ class NewFeedAndDecisionTests(unittest.TestCase):
     def test_weather_penalty_report_export_and_missing_weather(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-05T20:30:00Z",
                 "home_team": "A", "away_team": "B", "venueId": 1}
-        event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
+        event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
             {"key": "totals", "outcomes": [{"name": "Over", "point": 50, "price": -110},
                                             {"name": "Under", "point": 50}]}]}]}
         now = datetime(2026, 9, 5, 18, tzinfo=timezone.utc)
@@ -1001,7 +1086,7 @@ class NewFeedAndDecisionTests(unittest.TestCase):
             model.add_forecast_wind([game], [{"id": 1, "city": "Annapolis", "dome": False,
                                                "latitude": 38.98, "longitude": -76.51}], now, [])
         self.assertEqual((game["temperature"], game["wind_speed"]), (46, 8))
-        alt = {"bookmakers": [{"key": "x", "markets": [{"key": "alternate_totals",
+        alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "totals_alternate",
                  "outcomes": [{"name": "Over", "point": 47, "price": -110}]}]}]}
         row = model.update_game(game, None, event, models_for("A", "B", points=38), [], now, alt)
         self.assertEqual(row["projection"], 74.5)

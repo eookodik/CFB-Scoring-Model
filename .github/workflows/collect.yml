@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -37,7 +39,7 @@ jobs:
           git add results/README.md results/daily_slate.json results/history_log.csv data/daily_market_log.csv
           if ! git diff --cached --quiet; then
             git commit -m "Update college football paper tracking"
-            git push
+            git push origin HEAD:main
           fi
       - name: Notify cross-sport parlay builder
         if: github.ref == 'refs/heads/main'

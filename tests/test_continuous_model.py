@@ -64,7 +64,7 @@ def test_projection_and_report_export_play_and_pass(tmp_path):
             "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
     event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
         {"key": "totals", "outcomes": [{"name": "Over", "point": 50}, {"name": "Under", "point": 50}]}]}]}
-    alternate = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
+    alternate = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "totals_alternate",
                   "outcomes": [{"name": "Over", "point": 47, "price": -110},
                                {"name": "Under", "point": 53, "price": -110}]}]}]}
     row = model.update_game(game, None, event, models, [], now, alternate)
@@ -110,14 +110,14 @@ def test_report_separates_eastern_dates_and_preserves_every_evaluated_row(tmp_pa
         assert over.index("legacy at Home") < over.index("later at Home")
         assert "Today's Under Totals" not in text
         assert "early at Home" in over and "early at Home" not in upcoming
-        assert "OVER 47.0 / —" in over and "prior Under evaluation" in over
+        assert "OVER 50.0 / —" in over and "prior Under evaluation" in over
         assert "future at Home" in upcoming and "outside at Home" not in text and "manual at Home" not in text
         assert "legacy projection; current model unavailable" in over.replace("<br>", " ")
         exported = json.loads((tmp_path / "daily_slate.json").read_text())
         assert len(exported) == len(rows)
         early = next(item for item in exported if item["game_id"] == "early")
         assert (early["market"], early["buy_down_line"], early["tier"], early["decision"],
-                early["edge"], early["win_pct"], early["odds"]) == ("over", 47, "PASS", "PASS", None, None, None)
+                early["edge"], early["win_pct"], early["odds"]) == ("over", None, "PASS", "PASS", None, None, None)
         legacy = next(item for item in exported if item["game_id"] == "legacy")
         assert (legacy["market"], legacy["tier"], legacy["decision"], legacy["edge"], legacy["odds"]) == (
             "over", "PASS", "PASS", None, None)
@@ -161,9 +161,9 @@ def test_qb_absence_adjusts_projection_without_disqualifying_play():
     now = datetime(2026, 9, 8, 12, tzinfo=timezone.utc)
     game = {"id": 100, "season": 2026, "start_date": (now + timedelta(hours=4)).isoformat(),
             "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
-    event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [
+    event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
         {"key": "totals", "outcomes": [{"name": "Over", "point": 20}, {"name": "Under", "point": 20}]}]}]}
-    alt = {"bookmakers": [{"key": "x", "markets": [{"key": "alternate_totals",
+    alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "totals_alternate",
              "outcomes": [{"name": "Over", "point": 17, "price": -110}]}]}]}
     roster = [{"team": "A", "position": "QB", "status": "OUT", "point_adj": -6},
               {"team": "A", "position": "CB", "status": "OUT"}]
@@ -181,10 +181,10 @@ def test_low_projection_is_only_evaluated_as_over_and_passes_without_over_price(
             "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
     event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [{"key": "totals", "outcomes": [
         {"name": "Over", "point": 120}, {"name": "Under", "point": 120}]}]}]}
-    alt = {"bookmakers": [{"key": "x", "markets": [{"key": "alternate_totals",
+    alt = {"bookmakers": [{"key": "x", "markets": [{"key": "totals_alternate",
              "outcomes": [{"name": "Under", "point": 123, "price": -110}]}]}]}
     row = model.update_game(game, None, event, build_models(), [], now, alt)
-    assert (row["side"], row["buydown_total"], row["odds"], row["decision"]) == ("OVER", 117, "", "PASS")
+    assert (row["side"], row["buydown_total"], row["odds"], row["decision"]) == ("OVER", 120, "", "PASS")
     game.update(completed=True, home_points=50, away_points=50)
     locked = model.update_game(game, row, event, {}, [], now + timedelta(hours=5), alt)
     assert (locked["result"], locked["buydown_result"]) == ("L", "L")

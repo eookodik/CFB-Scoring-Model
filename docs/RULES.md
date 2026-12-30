@@ -26,17 +26,29 @@ contribute no adjustment.
 ## Availability and weather
 
 An unavailable starting QB's replacement is tier 1 with at least five starts,
-or at least 80 attempts and a TD/INT ratio of at least 1.25; its adjustment is
--2.0 points. Tier 2 has at least four recruiting stars, a top-150 rank, or
-relief YPA of at least 7.5. Its -3.0 adjustment receives a separate +1.5
-explosive-upside adjustment. Other replacements use -5.0. Unknown replacement
+or at least 80 attempts and a TD/INT ratio of at least 1.25. In postseason
+games its adjustment is -1.5 points. Tier 2 has at least four recruiting stars
+or a top-150 rank; its -2.0 base receives +1.5 explosive upside. Other
+replacements use -3.5. Recruiting data does not establish a player's class;
+the model treats a blue-chip replacement as tier 2 when class data is absent;
+when `repl_class` is supplied, bowl tier 2 requires freshman or sophomore
+(including redshirt) class.
+Regular-season adjustments remain -2.0, -3.0 plus 1.5, and -5.0 respectively;
+relief YPA of at least 7.5 also qualifies for regular-season tier 2. Unknown replacement
 information currently falls into tier 3; that is an assumption, not evidence
 that the replacement lacks talent. Legacy `point_adj` values do not set QB
 penalties, and a QB absence alone does not determine the decision.
 
 For a ruled-out RB or WR with a touch or target share of at least 25%, the
 offense loses 1.5 to 2.5 points based on share. Each missing starting
-CB, S, or EDGE adds 1.2 points to the opposing offense, capped at 5.5.
+CB, S, EDGE, or LB adds 1.5 points to the opposing offense in postseason,
+capped at 6.5; regular-season CB, S and EDGE absences add 1.2, capped at 5.5.
+Manual defensive entries are assumed to be starters unless `starting_db` is
+`no`; ESPN additions require a verified starter.
+In postseason, a favorite of at least 14 points facing these defensive absences
+receives an additional boost of 0.5 points per missing starter (up to four),
+multiplied by one plus its above-average pace ratio and explosive rate above
+12%, capped at 2.5. These are heuristic adjustments, not calibrated estimates.
 Manual `INJURY` entries are treated as unavailable; questionable or doubtful
 players are not treated as ruled out.
 
@@ -58,15 +70,21 @@ or stadium coverage.
 
 ## Lines, grades, and tracking
 
-Odds API requests are restricted to FanDuel and DraftKings. Every game is
-evaluated only as an over at the main total minus 3 points, regardless of the
-projection. The exact over alternate and its American price must be available
-from the same bookmaker; otherwise the price and edge are unavailable and the
-decision is PASS. Manual lines have no alternate price. Low projections remain
+Odds API requests are restricted to FanDuel and DraftKings. The event's
+`totals_alternate` response must contain an Over 2.5 to 3.5 points below
+that same bookmaker's paired main total, at American odds of -165 or better.
+The qualifying offer with the highest projected edge is selected across the two
+books. If there is no qualifying offer, the main line is displayed and the
+decision is PASS. An unavailable or malformed response is marked unverified,
+not as proof that no offer exists; stale pregame plays are invalidated.
+When the current model cannot be refreshed, prior projections are retained in
+the market log but hidden from the published slate.
+Manual lines have no alternate price. Low projections remain
 Over evaluations and can only be marked PASS, never Under picks.
 
 Win probability is a normal probability with a 13.5-point standard deviation
-around the final projection at the target line. Edge is win probability
+around the final projection at the selected line (or main line if no offer).
+Edge is win probability
 minus the price's implied probability. TOP PRIORITY requires at least 58%
 win probability and 6 percentage points of edge; STRONG LEAN requires at
 least 55% and 3.5 points. All others are PASS. Cancelled or postponed games
@@ -83,4 +101,5 @@ and PASS observations, excludes retrospective entries, and seeds historical
 plays from `data/cfb_settled_log.csv`. Legacy records were graded against
 their original main totals and may not be directly comparable with new
 buy-down decisions. Existing Under snapshots are shown as Over PASS entries
-with the Over target and without carrying forward Under prices or edges.
+at the main line without carrying forward Under prices or edges. JSON
+`buy_down_line` is null when no qualifying alternate is verified.
