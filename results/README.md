@@ -1,6 +1,6 @@
 # College football totals
 
-Updated: 2026-12-30 11:06 AM EST
+Updated: 2026-12-30 11:29 AM EST
 
 ## PLAY vs. PASS Performance Scorecard
 
@@ -15,18 +15,18 @@ Data notices: 3 (see collection log).
 
 | Start ET | Matchup | Away | Home | Total | Pick / Odds | Edge | Win % | Tier | Decision | Reason |
 |---|---|---:|---:|---:|---|---:|---:|---|---|---|
-| Dec 30 11:30 AM | Louisville at Auburn | 20.8 | 20.5 | 41.3 | OVER 49.5 / -155 | -33.6% | 27.2% | PASS | PASS | 48F, 6 mph; Louisville QB TIER_3 -3.5; 2.29<br>plays/min, 12.5% explosive. |
-| Dec 30 3:00 PM | Penn State at Kentucky | 30.4 | 23.5 | 53.9 | OVER 43.5 / — | — | 77.9% | PASS | PASS (No 3-pt alt offered) | 42F, 2 mph; QB/roster data may be incomplete;<br>2.19 plays/min, 11.8% explosive. |
-| Dec 30 7:30 PM | Miami at Utah | 31.3 | 32.5 | 63.8 | OVER 58.5 / -160 | +3.8% | 65.3% | STRONG LEAN | PLAY | Indoor; QB/roster data may be incomplete; 2.37<br>plays/min, 13.4% explosive. |
+| Dec 30 11:30 AM | Louisville at Auburn | 18.9 | 25.1 | 44.0 | OVER 49.5 / -160 | -27.4% | 34.2% | PASS | PASS | 48F, 6 mph / OUT: Louisville QB1 |
+| Dec 30 3:00 PM | Penn State at Kentucky | 27.1 | 23.5 | 50.6 | OVER 41.5 / -146 | +15.7% | 75.0% | TOP PRIORITY | PLAY | 42F, 2 mph / Full starters |
+| Dec 30 7:30 PM | Miami at Utah | 31.1 | 32.3 | 63.4 | OVER 59.5 / -145 | +2.0% | 61.2% | PASS | PASS | Indoor / Full starters |
 
 ## Upcoming Bowl & CFB Slate (Next 72 Hours)
 
 | Start ET | Matchup | Away | Home | Total | Pick / Odds | Edge | Win % | Tier | Decision | Reason |
 |---|---|---:|---:|---:|---|---:|---:|---|---|---|
-| Dec 31 12:00 PM | Florida at Nebraska | 19.6 | 26.8 | 46.4 | OVER 43.5 / -162 | -3.3% | 58.5% | PASS | PASS | 58F, 10 mph; QB/roster data may be incomplete;<br>2.36 plays/min, 10.1% explosive. |
-| Dec 31 2:00 PM | SMU at UCLA | 17.2 | 21.6 | 38.8 | OVER 46.5 / -158 | -32.9% | 28.4% | PASS | PASS | 61F, 3 mph; QB/roster data may be incomplete;<br>2.29 plays/min, 9.4% explosive. |
-| Dec 31 3:45 PM | USC at Ole Miss | 47.1 | 30.8 | 77.9 | OVER 64.5 / -158 | +22.6% | 83.9% | TOP PRIORITY | PLAY | Indoor; QB/roster data may be incomplete; 2.38<br>plays/min, 11.1% explosive. |
-| Dec 31 7:30 PM | Baylor at Missouri | 18.5 | 23.8 | 42.3 | OVER 40.5 / -148 | -4.5% | 55.2% | PASS | PASS | Indoor; Missouri QB TIER_3 -3.5, Baylor QB<br>TIER_3 -3.5; 2.32 plays/min, 10.0% explosive. |
-| Jan 01 12:00 PM | Iowa at Notre Dame | 12.7 | 21.6 | 34.3 | OVER 41.5 / -146 | -29.7% | 29.7% | PASS | PASS | Indoor; QB/roster data may be incomplete; 2.23<br>plays/min, 14.0% explosive. |
-| Jan 01 4:00 PM | BYU at Georgia | 16.5 | 30.9 | 47.5 | OVER 49.5 / — | — | 44.0% | PASS | PASS (No 3-pt alt offered) | Indoor; BYU defense +1.5 opponent, Georgia<br>favorite/depleted defense +0.5; 2.16 plays/min,… |
-| Jan 01 8:00 PM | Texas at Wake Forest | 22.1 | 14.9 | 37.0 | OVER 43.5 / — | — | 31.6% | PASS | PASS (No 3-pt alt offered) | 54F, 4 mph; QB/roster data may be incomplete;<br>2.23 plays/min, 14.3% explosive. |
+| Dec 31 12:00 PM | Florida at Nebraska | 21.5 | 25.3 | 46.8 | OVER 44.5 / -158 | -4.5% | 56.7% | PASS | PASS | 58F, 10 mph / Full starters |
+| Dec 31 2:00 PM | SMU at UCLA | 18.4 | 24.2 | 42.5 | OVER 46.5 / -156 | -22.5% | 38.4% | PASS | PASS | 61F, 3 mph / Full starters |
+| Dec 31 3:45 PM | USC at Ole Miss | 41.8 | 32.4 | 74.2 | OVER 64.5 / -162 | +14.6% | 76.5% | TOP PRIORITY | PLAY | Indoor / Full starters |
+| Dec 31 7:30 PM | Baylor at Missouri | 18.0 | 22.3 | 40.2 | OVER 40.5 / -148 | -10.4% | 49.3% | PASS | PASS | Indoor / OUT: Missouri QB1; Baylor QB1 |
+| Jan 01 12:00 PM | Iowa at Notre Dame | 14.4 | 23.5 | 37.9 | OVER 41.5 / -146 | -20.0% | 39.4% | PASS | PASS | Indoor / Full starters |
+| Jan 01 4:00 PM | BYU at Georgia | 16.4 | 32.5 | 48.9 | OVER 46.5 / -173 | -6.4% | 57.0% | PASS | PASS | Indoor / OUT: BYU 1 DEF starters |
+| Jan 01 8:00 PM | Texas at Wake Forest | 22.3 | 16.4 | 38.8 | OVER 40.5 / -166 | -17.5% | 44.9% | PASS | PASS | 54F, 4 mph / Full starters |
