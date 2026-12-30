@@ -21,27 +21,6 @@
     "updated_at": "2026-12-16T15:38:31.248562+00:00"
   },
   {
-    "game_id": "401874424",
-    "sport": "CFB",
-    "start_et": "2026-12-29T14:00:00-05:00",
-    "matchup": "East Carolina at South Carolina",
-    "market": "over",
-    "main_line": 48.5,
-    "buy_down_line": null,
-    "alternate_available": "unknown",
-    "away_projection": 16.17,
-    "home_projection": 17.49,
-    "projection": 33.65,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
-    "decision": "PASS",
-    "tier": "PASS",
-    "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
-    "original_entry": null,
-    "updated_at": "2026-12-29T18:43:16.115825+00:00"
-  },
-  {
     "game_id": "401874425",
     "sport": "CFB",
     "start_et": "2026-12-29T17:30:00-05:00",
@@ -138,15 +117,15 @@
     "start_et": "2026-12-30T19:30:00-05:00",
     "matchup": "Miami at Utah",
     "market": "over",
-    "main_line": 62.5,
-    "buy_down_line": 59.5,
+    "main_line": 61.5,
+    "buy_down_line": 58.5,
     "alternate_available": "yes",
-    "away_projection": 31.05,
-    "home_projection": 32.3,
-    "projection": 63.35,
-    "edge": 0.020462,
-    "win_pct": 0.612299,
-    "odds": -145.0,
+    "away_projection": 31.4,
+    "home_projection": 31.6,
+    "projection": 63.0,
+    "edge": 0.030608,
+    "win_pct": 0.630608,
+    "odds": -150.0,
     "decision": "PLAY",
     "tier": "LEAN",
     "reason": "Indoor | No official report",
@@ -158,7 +137,7 @@
       "odds": -145.0,
       "bookmaker": "draftkings"
     },
-    "updated_at": "2026-12-30T16:53:37.049067+00:00"
+    "updated_at": "2026-12-30T21:26:29.377733+00:00"
   },
   {
     "game_id": "401874429",
@@ -172,14 +151,14 @@
     "away_projection": 21.5,
     "home_projection": 25.3,
     "projection": 46.79,
-    "edge": -0.044919,
+    "edge": -0.041891,
     "win_pct": 0.567484,
-    "odds": -158.0,
+    "odds": -156.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "58F, 10 mph | No official report",
+    "reason": "58F, 11 mph | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:37.165820+00:00"
+    "updated_at": "2026-12-30T21:26:29.434657+00:00"
   },
   {
     "game_id": "401874396",
@@ -193,14 +172,14 @@
     "away_projection": 18.35,
     "home_projection": 24.18,
     "projection": 42.53,
-    "edge": -0.228072,
+    "edge": -0.221968,
     "win_pct": 0.384331,
-    "odds": -158.0,
+    "odds": -154.0,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "61F, 3 mph | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:37.389824+00:00"
+    "updated_at": "2026-12-30T21:26:29.491900+00:00"
   },
   {
     "game_id": "401874430",
@@ -214,9 +193,9 @@
     "away_projection": 41.8,
     "home_projection": 32.43,
     "projection": 74.24,
-    "edge": 0.146282,
+    "edge": 0.150703,
     "win_pct": 0.764602,
-    "odds": -162.0,
+    "odds": -159.0,
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
     "reason": "Indoor | No official report",
@@ -228,7 +207,7 @@
       "odds": -162.0,
       "bookmaker": "fanduel"
     },
-    "updated_at": "2026-12-30T16:53:37.556396+00:00"
+    "updated_at": "2026-12-30T21:26:29.618612+00:00"
   },
   {
     "game_id": "401874431",
@@ -242,14 +221,14 @@
     "away_projection": 17.98,
     "home_projection": 22.27,
     "projection": 40.25,
-    "edge": -0.104086,
+    "edge": -0.100807,
     "win_pct": 0.492689,
-    "odds": -148.0,
+    "odds": -146.0,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor | OUT: Missouri QB1; Baylor QB1",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:37.746874+00:00"
+    "updated_at": "2026-12-30T21:26:29.678573+00:00"
   },
   {
     "game_id": "401874320",
@@ -260,8 +239,8 @@
     "main_line": 44.5,
     "buy_down_line": 41.5,
     "alternate_available": "yes",
-    "away_projection": 14.39,
-    "home_projection": 23.48,
+    "away_projection": 14.22,
+    "home_projection": 23.65,
     "projection": 37.87,
     "edge": -0.19954,
     "win_pct": 0.393956,
@@ -270,7 +249,7 @@
     "tier": "PASS",
     "reason": "Indoor | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:37.857497+00:00"
+    "updated_at": "2026-12-30T21:26:29.797138+00:00"
   },
   {
     "game_id": "401874342",
@@ -291,7 +270,7 @@
     "tier": "PASS",
     "reason": "Indoor | OUT: BYU 1 DEF starters",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:38.062800+00:00"
+    "updated_at": "2026-12-30T21:26:29.856027+00:00"
   },
   {
     "game_id": "401874321",
@@ -310,9 +289,9 @@
     "odds": -162.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "54F, 4 mph, rain | No official report",
+    "reason": "54F, 6 mph, rain | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:38.257006+00:00"
+    "updated_at": "2026-12-30T21:26:29.946563+00:00"
   },
   {
     "game_id": "401874432",
@@ -331,9 +310,9 @@
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "66F, 3 mph | No official report",
+    "reason": "64F, 4 mph | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:38.371789+00:00"
+    "updated_at": "2026-12-30T21:26:30.006363+00:00"
   },
   {
     "game_id": "401874433",
@@ -343,16 +322,16 @@
     "market": "over",
     "main_line": 55.5,
     "buy_down_line": 52.5,
-    "alternate_available": "yes",
-    "away_projection": 30.03,
-    "home_projection": 28.3,
-    "projection": 58.33,
-    "edge": 0.050126,
-    "win_pct": 0.666985,
-    "odds": -161.0,
-    "decision": "PLAY",
-    "tier": "STRONG LEAN",
-    "reason": "71F, 14 mph | No official report",
+    "alternate_available": "unknown",
+    "away_projection": 30.06,
+    "home_projection": 28.33,
+    "projection": 58.4,
+    "edge": null,
+    "win_pct": 0.668867,
+    "odds": null,
+    "decision": "PASS",
+    "tier": "PASS",
+    "reason": "72F, 14 mph | No official report",
     "original_entry": {
       "kickoff": "2027-01-02T20:30:00.000Z",
       "locked_at": "2026-12-30T16:29:45.890104+00:00",
@@ -361,7 +340,7 @@
       "odds": -161.0,
       "bookmaker": "draftkings"
     },
-    "updated_at": "2026-12-30T16:53:38.491971+00:00"
+    "updated_at": "2026-12-30T21:26:30.129363+00:00"
   },
   {
     "game_id": "401923399",
@@ -372,17 +351,17 @@
     "main_line": 44.5,
     "buy_down_line": 41.5,
     "alternate_available": "yes",
-    "away_projection": 16.07,
-    "home_projection": 26.73,
-    "projection": 42.8,
-    "edge": -0.077116,
-    "win_pct": 0.538269,
-    "odds": -160.0,
+    "away_projection": 16.35,
+    "home_projection": 27.01,
+    "projection": 43.36,
+    "edge": -0.062154,
+    "win_pct": 0.554704,
+    "odds": -161.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "55F, 20 mph, rain | No official report",
+    "reason": "54F, 19 mph, rain | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:38.657844+00:00"
+    "updated_at": "2026-12-30T21:26:30.254879+00:00"
   },
   {
     "game_id": "401874395",
@@ -393,16 +372,16 @@
     "main_line": 52.5,
     "buy_down_line": 49.5,
     "alternate_available": "unknown",
-    "away_projection": 20.88,
-    "home_projection": 33.79,
+    "away_projection": 20.79,
+    "home_projection": 33.87,
     "projection": 54.67,
     "edge": null,
     "win_pct": 0.649063,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "58F, 6 mph | No official report",
+    "reason": "57F, 5 mph | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-30T16:53:38.766273+00:00"
+    "updated_at": "2026-12-30T21:26:30.325237+00:00"
   }
 ]
