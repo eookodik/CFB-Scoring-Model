@@ -19,25 +19,6 @@
     "updated_at": "2026-12-16T15:38:31.248562+00:00"
   },
   {
-    "game_id": "401915453",
-    "sport": "CFB",
-    "start_et": "2026-12-28T17:00:00-05:00",
-    "matchup": "Duke at Arizona",
-    "market": "over",
-    "main_line": 50.5,
-    "buy_down_line": 47.5,
-    "away_projection": null,
-    "home_projection": null,
-    "projection": 52.58,
-    "edge": null,
-    "win_pct": null,
-    "odds": null,
-    "decision": "PASS",
-    "tier": "PASS",
-    "reason": "Pass: legacy projection; current model unavailable.",
-    "updated_at": "2026-12-28T18:50:46.875972+00:00"
-  },
-  {
     "game_id": "401874424",
     "sport": "CFB",
     "start_et": "2026-12-29T14:00:00-05:00",
@@ -86,13 +67,13 @@
     "away_projection": 24.07,
     "home_projection": 42.71,
     "projection": 66.78,
-    "edge": 0.180067,
-    "win_pct": 0.776841,
-    "odds": -148.0,
+    "edge": 0.147121,
+    "win_pct": 0.776751,
+    "odds": -170.0,
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
-    "reason": "Indoor; QB/roster data may be incomplete; 2.39 plays/min, 12.1% explosive; TOP PRIORITY: 66.8 proj (+18.0% edge).",
-    "updated_at": "2026-12-29T21:51:25.388160+00:00"
+    "reason": "Indoor; QB/roster data may be incomplete; 2.39 plays/min, 12.1% explosive; TOP PRIORITY: 66.8 proj (+14.7% edge).",
+    "updated_at": "2026-12-30T01:53:15.107086+00:00"
   },
   {
     "game_id": "401874427",
@@ -105,13 +86,13 @@
     "away_projection": 19.3,
     "home_projection": 20.5,
     "projection": 39.8,
-    "edge": -0.334082,
-    "win_pct": 0.284239,
+    "edge": -0.334151,
+    "win_pct": 0.28417,
     "odds": -162.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "46F, 6 mph; Louisville QB TIER_3 -5.0; 2.29 plays/min, 12.5% explosive; PASS: 39.8 proj (-33.4% edge).",
-    "updated_at": "2026-12-29T21:51:25.441747+00:00"
+    "reason": "47F, 6 mph; Louisville QB TIER_3 -5.0; 2.29 plays/min, 12.5% explosive; PASS: 39.8 proj (-33.4% edge).",
+    "updated_at": "2026-12-30T01:53:15.207588+00:00"
   },
   {
     "game_id": "401874428",
@@ -119,18 +100,18 @@
     "start_et": "2026-12-30T15:00:00-05:00",
     "matchup": "Penn State at Kentucky",
     "market": "over",
-    "main_line": 44.5,
-    "buy_down_line": 41.5,
+    "main_line": 43.5,
+    "buy_down_line": 40.5,
     "away_projection": 30.39,
-    "home_projection": 23.48,
-    "projection": 53.88,
-    "edge": 0.233632,
-    "win_pct": 0.820409,
-    "odds": -142.0,
+    "home_projection": 23.52,
+    "projection": 53.9,
+    "edge": 0.230226,
+    "win_pct": 0.839601,
+    "odds": -156.0,
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
-    "reason": "40F, 2 mph; QB/roster data may be incomplete; 2.19 plays/min, 11.8% explosive; TOP PRIORITY: 53.9 proj (+23.4% edge).",
-    "updated_at": "2026-12-29T21:51:25.484860+00:00"
+    "reason": "40F, 2 mph; QB/roster data may be incomplete; 2.19 plays/min, 11.8% explosive; TOP PRIORITY: 53.9 proj (+23.0% edge).",
+    "updated_at": "2026-12-30T01:53:15.281166+00:00"
   },
   {
     "game_id": "401874299",
@@ -138,18 +119,18 @@
     "start_et": "2026-12-30T19:30:00-05:00",
     "matchup": "Miami at Utah",
     "market": "over",
-    "main_line": 62.5,
-    "buy_down_line": 59.5,
+    "main_line": 63.5,
+    "buy_down_line": 60.5,
     "away_projection": 31.41,
-    "home_projection": 32.48,
+    "home_projection": 32.47,
     "projection": 63.89,
-    "edge": 0.022752,
-    "win_pct": 0.627495,
-    "odds": -153.0,
+    "edge": -0.007259,
+    "win_pct": 0.59904,
+    "odds": -154.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Indoor; QB/roster data may be incomplete; 2.37 plays/min, 13.4% explosive; PASS: 63.9 proj (+2.3% edge).",
-    "updated_at": "2026-12-29T21:51:25.525108+00:00"
+    "reason": "Indoor; QB/roster data may be incomplete; 2.37 plays/min, 13.4% explosive; PASS: 63.9 proj (-0.7% edge).",
+    "updated_at": "2026-12-30T01:53:15.374516+00:00"
   },
   {
     "game_id": "401874429",
@@ -159,16 +140,16 @@
     "market": "over",
     "main_line": 47.5,
     "buy_down_line": 44.5,
-    "away_projection": 19.6,
+    "away_projection": 19.62,
     "home_projection": 26.8,
-    "projection": 46.4,
-    "edge": -0.053398,
-    "win_pct": 0.555977,
+    "projection": 46.41,
+    "edge": -0.053038,
+    "win_pct": 0.556337,
     "odds": -156.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "59F, 10 mph; QB/roster data may be incomplete; 2.36 plays/min, 10.1% explosive; PASS: 46.4 proj (-5.3% edge).",
-    "updated_at": "2026-12-29T21:51:25.571274+00:00"
+    "reason": "58F, 10 mph; QB/roster data may be incomplete; 2.36 plays/min, 10.1% explosive; PASS: 46.4 proj (-5.3% edge).",
+    "updated_at": "2026-12-30T01:53:15.448421+00:00"
   },
   {
     "game_id": "401874396",
@@ -181,13 +162,13 @@
     "away_projection": 17.2,
     "home_projection": 21.57,
     "projection": 38.77,
-    "edge": -0.325876,
-    "win_pct": 0.283499,
+    "edge": -0.325935,
+    "win_pct": 0.28344,
     "odds": -156.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "58F, 4 mph; QB/roster data may be incomplete; 2.29 plays/min, 9.4% explosive; PASS: 38.8 proj (-32.6% edge).",
-    "updated_at": "2026-12-29T21:51:25.618194+00:00"
+    "reason": "58F, 3 mph; QB/roster data may be incomplete; 2.29 plays/min, 9.4% explosive; PASS: 38.8 proj (-32.6% edge).",
+    "updated_at": "2026-12-30T01:53:15.529242+00:00"
   },
   {
     "game_id": "401874430",
@@ -201,12 +182,12 @@
     "home_projection": 30.79,
     "projection": 77.85,
     "edge": null,
-    "win_pct": 0.838713,
+    "win_pct": 0.838627,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Indoor; QB/roster data may be incomplete; 2.38 plays/min, 11.1% explosive; PASS: 77.9 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T21:51:25.664902+00:00"
+    "reason": "Indoor; QB/roster data may be incomplete; 2.38 plays/min, 11.1% explosive; PASS: 77.8 proj (alternate price unavailable).",
+    "updated_at": "2026-12-30T01:53:15.631738+00:00"
   },
   {
     "game_id": "401874431",
@@ -220,12 +201,12 @@
     "home_projection": 22.06,
     "projection": 39.14,
     "edge": null,
-    "win_pct": 0.459917,
+    "win_pct": 0.459829,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor; Missouri QB TIER_3 -5.0, Baylor QB TIER_3 -5.0; 2.32 plays/min, 10.0% explosive; PASS: 39.1 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T21:51:25.710680+00:00"
+    "updated_at": "2026-12-30T01:53:15.706849+00:00"
   },
   {
     "game_id": "401874320",
@@ -236,15 +217,15 @@
     "main_line": 43.5,
     "buy_down_line": 40.5,
     "away_projection": 12.72,
-    "home_projection": 21.59,
+    "home_projection": 21.58,
     "projection": 34.3,
-    "edge": -0.317138,
-    "win_pct": 0.32315,
-    "odds": -178.0,
+    "edge": -0.319763,
+    "win_pct": 0.323094,
+    "odds": -180.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Indoor; QB/roster data may be incomplete; 2.23 plays/min, 14.0% explosive; PASS: 34.3 proj (-31.7% edge).",
-    "updated_at": "2026-12-29T21:51:25.759799+00:00"
+    "reason": "Indoor; QB/roster data may be incomplete; 2.23 plays/min, 14.0% explosive; PASS: 34.3 proj (-32.0% edge).",
+    "updated_at": "2026-12-30T01:53:15.813288+00:00"
   },
   {
     "game_id": "401874342",
@@ -255,15 +236,15 @@
     "main_line": 49.5,
     "buy_down_line": 46.5,
     "away_projection": 16.55,
-    "home_projection": 29.97,
-    "projection": 46.53,
-    "edge": -0.132938,
-    "win_pct": 0.500762,
+    "home_projection": 30.09,
+    "projection": 46.64,
+    "edge": -0.129567,
+    "win_pct": 0.504133,
     "odds": -173.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Indoor; BYU defense +1.2 opponent; 2.16 plays/min, 14.5% explosive; PASS: 46.5 proj (-13.3% edge).",
-    "updated_at": "2026-12-29T21:51:25.806117+00:00"
+    "reason": "Indoor; BYU defense +1.2 opponent; 2.16 plays/min, 14.5% explosive; PASS: 46.6 proj (-13.0% edge).",
+    "updated_at": "2026-12-30T01:53:15.889465+00:00"
   },
   {
     "game_id": "401874321",
@@ -276,13 +257,13 @@
     "away_projection": 22.11,
     "home_projection": 14.93,
     "projection": 37.04,
-    "edge": -0.233456,
-    "win_pct": 0.398897,
+    "edge": -0.233524,
+    "win_pct": 0.398829,
     "odds": -172.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "53F, 6 mph; QB/roster data may be incomplete; 2.23 plays/min, 14.3% explosive; PASS: 37.0 proj (-23.3% edge).",
-    "updated_at": "2026-12-29T21:51:25.851243+00:00"
+    "reason": "54F, 10 mph; QB/roster data may be incomplete; 2.23 plays/min, 14.3% explosive; PASS: 37.0 proj (-23.4% edge).",
+    "updated_at": "2026-12-30T01:53:15.964001+00:00"
   },
   {
     "game_id": "401874432",
@@ -290,18 +271,18 @@
     "start_et": "2027-01-02T12:00:00-05:00",
     "matchup": "Oklahoma at Wisconsin",
     "market": "over",
-    "main_line": 37.5,
-    "buy_down_line": 34.5,
-    "away_projection": 10.61,
-    "home_projection": 14.21,
+    "main_line": 38.5,
+    "buy_down_line": 35.5,
+    "away_projection": 10.62,
+    "home_projection": 14.2,
     "projection": 24.82,
     "edge": null,
-    "win_pct": 0.2366,
+    "win_pct": 0.214468,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "66F, 4 mph; QB/roster data may be incomplete; 2.17 plays/min, 12.8% explosive; PASS: 24.8 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T21:51:25.898158+00:00"
+    "reason": "66F, 3 mph; QB/roster data may be incomplete; 2.17 plays/min, 12.8% explosive; PASS: 24.8 proj (alternate price unavailable).",
+    "updated_at": "2026-12-30T01:53:16.085448+00:00"
   },
   {
     "game_id": "401874433",
@@ -311,16 +292,16 @@
     "market": "over",
     "main_line": 55.5,
     "buy_down_line": 52.5,
-    "away_projection": 29.05,
-    "home_projection": 31.92,
+    "away_projection": 28.99,
+    "home_projection": 31.98,
     "projection": 60.97,
     "edge": null,
-    "win_pct": 0.734911,
+    "win_pct": 0.734875,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "71F, 12 mph; QB/roster data may be incomplete; 2.31 plays/min, 13.4% explosive; PASS: 61.0 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T21:51:25.948905+00:00"
+    "updated_at": "2026-12-30T01:53:16.195074+00:00"
   },
   {
     "game_id": "401923399",
@@ -334,12 +315,12 @@
     "home_projection": 27.66,
     "projection": 44.3,
     "edge": null,
-    "win_pct": 0.582163,
+    "win_pct": 0.582077,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "55F, 20 mph; QB/roster data may be incomplete; 2.16 plays/min, 12.8% explosive; PASS: 44.3 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T21:51:26.001181+00:00"
+    "reason": "57F, 20 mph; QB/roster data may be incomplete; 2.16 plays/min, 12.8% explosive; PASS: 44.3 proj (alternate price unavailable).",
+    "updated_at": "2026-12-30T01:53:16.276665+00:00"
   },
   {
     "game_id": "401874395",
@@ -353,11 +334,11 @@
     "home_projection": 36.29,
     "projection": 55.99,
     "edge": null,
-    "win_pct": 0.684612,
+    "win_pct": 0.684522,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "59F, 6 mph; QB/roster data may be incomplete; 2.42 plays/min, 11.8% explosive; PASS: 56.0 proj (alternate price unavailable).",
-    "updated_at": "2026-12-29T21:51:26.047151+00:00"
+    "updated_at": "2026-12-30T01:53:16.358083+00:00"
   }
 ]
