@@ -103,6 +103,45 @@ def save_log(rows):
         writer.writerows(sorted(rows.values(), key=lambda row: row["kickoff"]))
 
 
+def read_daily_locks():
+    path = LOG.with_name("daily_locks.json")
+    if not path.exists():
+        return {}
+    locks = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(locks, dict) or any(
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("line"), (int, float)) or number(entry["line"]) is None
+            or not isinstance(entry.get("odds"), (int, float)) or number(entry["odds"]) is None
+            or not entry.get("locked_at")
+            for entry in locks.values()):
+        raise ValueError("Invalid daily_locks.json; original entries cannot be recovered")
+    return locks
+
+
+def save_daily_locks(rows, locks, now):
+    """Preserve first verified PLAY entries without overriding current evaluations."""
+    for game_id, row in rows.items():
+        if (game_id not in locks and row.get("decision") == "PLAY"
+                and row.get("side") == "OVER" and row.get("alternate_available") == "yes"
+                and number(row.get("win_pct")) is not None
+                and number(row.get("buydown_total")) is not None
+                and number(row.get("odds")) is not None
+                and now < timestamp(row["kickoff"])
+                and "RETROSPECTIVE" not in row.get("flags", "").split("|")):
+            locks[game_id] = {
+                "kickoff": row["kickoff"], "locked_at": row.get("updated_at") or now.isoformat(),
+                "main_line": number(row.get("current_total")), "line": number(row["buydown_total"]),
+                "odds": number(row["odds"]), "bookmaker": row.get("bookmaker", ""),
+            }
+        if game_id in locks:
+            row["_entry"] = locks[game_id]
+    path = LOG.with_name("daily_locks.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(locks, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
 def read_roster(year):
     if not ROSTER.exists():
         return []
@@ -216,6 +255,8 @@ def offensive_absence(row):
         share = number(row.get("touch_share") or row.get("target_share"))
         if share is not None and (share / 100 if share > 1 else share) >= .25:
             return position + "1"
+    if row.get("verified_starter") is True and position not in DB_POSITIONS | {"EDGE", "LB"}:
+        return position + " starter"
     return None
 
 
@@ -585,6 +626,30 @@ def espn_group_side(group, sides):
     return matched[0] if len(matched) == 1 else None
 
 
+def espn_team_players(team_id, team_name, team_data):
+    if team_id not in team_data:
+        athletes = {}
+        try:
+            data = fetch(f"{ESPN_SITE}/teams/{team_id}/roster", {})
+            sections = espn_list(data.get("athletes"))
+            if sections is None:
+                raise ValueError("roster missing")
+            for section in sections:
+                if not isinstance(section, dict):
+                    continue
+                for profile in espn_list(section.get("items")) or [section]:
+                    if isinstance(profile, dict) and profile.get("displayName"):
+                        athletes[key(profile["displayName"])] = profile
+            chart = fetch(f"{ESPN_SITE}/teams/{team_id}/depthcharts", {})
+            if espn_list(chart.get("depthcharts")) is None:
+                raise ValueError("depth chart missing")
+            team_data[team_id] = (athletes, depth_chart_starters(chart), True)
+        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+            logging.warning("ESPN roster/depth chart unavailable for %s: %s", team_name, failure_reason(exc))
+            team_data[team_id] = (athletes, set(), False)
+    return team_data[team_id]
+
+
 def merge_espn_injuries(game, side, team, group, rosters, notices, team_data):
     injuries = espn_list(group.get("injuries"))
     if injuries is None:
@@ -626,24 +691,8 @@ def merge_espn_injuries(game, side, team, group, rosters, notices, team_data):
         position = athlete.get("position") or injury.get("position") or {}
         position = position.get("abbreviation", "") if isinstance(position, dict) else position
         team_id = str(team.get("id", ""))
-        if (not explicit_starter or not isinstance(position, str) or not position.strip()) and team_id not in team_data:
-            try:
-                data = fetch(f"{ESPN_SITE}/teams/{team_id}/roster", {})
-                chart = fetch(f"{ESPN_SITE}/teams/{team_id}/depthcharts", {})
-                sections = espn_list(data.get("athletes"))
-                if sections is None or espn_list(chart.get("depthcharts")) is None:
-                    raise ValueError("roster or depth chart missing")
-                athletes = {}
-                for section in sections:
-                    if not isinstance(section, dict):
-                        continue
-                    for profile in espn_list(section.get("items")) or [section]:
-                        if isinstance(profile, dict) and profile.get("displayName"):
-                            athletes[key(profile["displayName"])] = profile
-                team_data[team_id] = (athletes, depth_chart_starters(chart), True)
-            except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
-                logging.warning("ESPN roster/depth chart unavailable for %s: %s", team_name, failure_reason(exc))
-                team_data[team_id] = ({}, set(), False)
+        if not explicit_starter or not isinstance(position, str) or not position.strip():
+            espn_team_players(team_id, team_name, team_data)
         profiles, starters, verified = team_data.get(team_id, ({}, set(), False))
         if (not explicit_starter or not isinstance(position, str) or not position.strip()) and not verified:
             complete = False
@@ -658,8 +707,127 @@ def merge_espn_injuries(game, side, team, group, rosters, notices, team_data):
             logging.warning("ESPN position unavailable for %s %s", team_name, name)
             complete = False
             continue
-        roster.append({"team": team_name, "player": name, "position": position, "status": status})
+        roster.append({"team": team_name, "player": name, "position": position, "status": status,
+                       "verified_starter": True})
     return complete
+
+
+def news_absence(text, player):
+    """Require the named player's absence in the same clause, not a bare 'out'."""
+    name = re.escape(player)
+    absence = (r"(?:opts?[\s-]+out|opt(?:ed|ing)[\s-]+out|(?:enter(?:s|ed|ing)?|in|join(?:s|ed)?)\s+"
+               r"(?:the\s+)?transfer\s+portal|(?:will\s+)?miss\s+(?:[\w'-]+\s+){0,4}bowl\b"
+               r"|will\s+not\s+play|(?:ruled\s+)?out(?:\s+of|\s+for)?\b)")
+    for clause in re.split(r"[.!?;\n]|\bbut\b", text, flags=re.IGNORECASE):
+        match = re.search(r"\b" + name + r"\b(.{0,100}?)\b(" + absence + r")", clause, re.IGNORECASE)
+        if not match:
+            continue
+        prefix, signal = match.group(1).lower(), match.group(2).lower()
+        if re.search(r"\b(?:not|no|never|may|might|could|considering|expected|plans?|intends?|"
+                     r"questionable|doubtful|whether)\b|n't", prefix):
+            continue
+        if re.search(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b", match.group(1)):
+            continue
+        if "portal" in signal and re.search(
+                r"\b(?:will|plans to|expected to)\s+play\b|"
+                r"\bafter\s+(?:[\w'-]+\s+){0,4}bowl\b", clause[match.end():], re.IGNORECASE):
+            continue
+        if signal.startswith("out"):
+            if prefix.strip() and not re.search(r"(?:is|ruled|remain(?:s)?|sidelined)\s*$|:\s*$", prefix):
+                continue
+            if not re.match(r"\s*(?:$|(?:the\s+)?(?:\w+\s+)?bowl\b|"
+                            r"(?:the\s+)?(?:game|season|lineup|injury|knee|ankle|shoulder)\b|with\b)",
+                            clause[match.end():], re.IGNORECASE):
+                continue
+        return "TRANSFER" if "portal" in signal else "OPT_OUT" if signal.startswith("opt") else "OUT"
+    return None
+
+
+NEWS_POSITIONS = {
+    "qb": "QB", "quarterback": "QB", "rb": "RB", "running back": "RB",
+    "wr": "WR", "wide receiver": "WR", "cb": "CB", "cornerback": "CB",
+    "s": "S", "safety": "S", "lb": "LB", "linebacker": "LB",
+    "edge": "EDGE", "defensive end": "EDGE", "offensive lineman": "OL",
+}
+
+
+def news_starters(text, team_names=()):
+    """Extract explicit starter descriptions, including players removed from rosters."""
+    positions = "|".join(re.escape(position) for position in NEWS_POSITIONS)
+    pattern = (r"\b(?i:starting|star|key)\s+(?i:(" + positions + r"))\s+"
+               r"([A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+){1,3}?)"
+               r"(?=\s+(?i:has|is|will|enters?|entered|opts?|opted|to|ruled|out|misses)\b|[,;:])")
+    players = []
+    for match in re.finditer(pattern, text):
+        if team_names and not any(re.search(
+                r"\b" + re.escape(name) + r"(?:'s|')?\s+$", text[:match.start()], re.IGNORECASE)
+                for name in team_names if name):
+            continue
+        players.append({"displayName": match[2], "position": {"abbreviation": NEWS_POSITIONS[match[1].lower()]},
+                        "starter": True})
+    return players
+
+
+def collect_espn_news(games, rosters, notices):
+    """Supplement incomplete injury feeds with named, verified starter departures."""
+    scoreboards, team_data, news = {}, {}, {}
+    for game in games:
+        if game.get("completed"):
+            continue
+        label = f"{game['away_team']} at {game['home_team']}"
+        try:
+            _, sides = espn_event(game, scoreboards)
+        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+            logging.warning("ESPN news lookup unavailable for %s: %s", label, failure_reason(exc))
+            notices.append(f"ESPN team news unavailable for {label}; verify bowl opt-outs/portal.")
+            continue
+        for side, team in sides.items():
+            team_id, team_name = str(team["id"]), game[f"{side}_team"]
+            try:
+                if team_id not in news:
+                    articles = espn_list(fetch(f"{ESPN_SITE}/news", {"team": team_id, "limit": 50}).get("articles"))
+                    if articles is None:
+                        raise ValueError("news articles unavailable")
+                    news[team_id] = articles
+                relevant = []
+                for article in news[team_id]:
+                    if not isinstance(article, dict):
+                        continue
+                    if article.get("published"):
+                        published = timestamp(article["published"])
+                        if not (timestamp(game["start_date"]) - timedelta(days=30)
+                                <= published < timestamp(game["start_date"])):
+                            continue
+                    text = " ".join(str(article.get(field) or "") for field in ("headline", "description", "summary"))
+                    if re.search(r"\b(?:opts?[\s-]+out|opt(?:ed|ing)[\s-]+out|transfer portal|miss\b.*\bbowl|"
+                                 r"will not play|out)\b", text, re.IGNORECASE):
+                        relevant.append(text)
+                if not relevant:
+                    continue
+                players, _, verified = espn_team_players(team_id, team_name, team_data)
+                roster = rosters.setdefault(game["season"], [])
+                for text in relevant:
+                    candidates = dict(players)
+                    for row in roster:
+                        if key(row.get("team", "")) == key(team_name) and row.get("player"):
+                            candidates.setdefault(key(row["player"]), {"displayName": row["player"]})
+                    team_names = [team_name] + [team.get(field, "") for field in
+                                               ("location", "displayName", "shortDisplayName", "abbreviation")]
+                    attributed = {key(profile["displayName"]) for profile in news_starters(text, team_names)}
+                    for profile in news_starters(text):
+                        player_key = key(profile["displayName"])
+                        if player_key in candidates or player_key in attributed:
+                            candidates[player_key] = profile
+                    for profile in candidates.values():
+                        status = news_absence(text, profile["displayName"])
+                        if status:
+                            merge_espn_injuries(game, side, team, {"injuries": [{
+                                "status": status, "athlete": profile}]}, rosters, notices, team_data)
+                if not verified:
+                    notices.append(f"ESPN news starter verification incomplete for {team_name}; verify bowl opt-outs/portal.")
+            except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+                logging.warning("ESPN team news unavailable for %s: %s", team_name, failure_reason(exc))
+                notices.append(f"ESPN team news unavailable for {team_name}; verify bowl opt-outs/portal.")
 
 
 def collect_espn_event_injuries(games, rosters, notices, missing_sides=None, scoreboards=None, team_data=None):
@@ -816,8 +984,8 @@ def offered_alternates(event, alternate):
             for outcome in item.get("outcomes", []):
                 point, price = number(outcome.get("point")), number(outcome.get("price"))
                 if (outcome.get("name", "").upper() == "OVER" and point is not None
-                        and 2.0 <= total - point <= 3.5 and price is not None
-                        and (price >= 100 or price <= -100)):
+                        and 2.5 <= total - point <= 3.5 and price is not None
+                        and (price >= 100 or -165 <= price <= -100)):
                     offers.append((total, spread, name, point, price))
     return offers
 
@@ -886,21 +1054,26 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
             weather = weather_adjustment(game)
             outs = key_outs(game, roster)
             offers = offered_alternates(event, alternate)
-            if offers:
-                total, spread, book, target, price = min(
-                    offers, key=lambda offer: (
-                        abs(offer[0] - offer[3] - 3),
-                        continuous.implied_probability(offer[4])))
-            else:
-                target, price = total - 3, None
-            favorite, boost = bowl_favorite_boost(game, spread, models, profiles, roster)
-            if favorite:
-                adjustment[favorite] += boost
-            home_proj, away_proj = calibrated_scores(
-                game, (home_proj, away_proj), total, spread, adjustment, weather, outs)
-            projection = home_proj + away_proj
+            evaluations = []
+            for offer in offers or [(total, spread, book, total - 3, None)]:
+                main, offered_spread, _, target, price = offer
+                adjusted = dict(adjustment)
+                favorite, boost = bowl_favorite_boost(game, offered_spread, models, profiles, roster)
+                if favorite:
+                    adjusted[favorite] += boost
+                scores = calibrated_scores(
+                    game, (home_proj, away_proj), main, offered_spread, adjusted, weather, outs)
+                win, edge = continuous.probabilities(sum(scores), target, price)
+                evaluations.append((offer, scores, adjusted, win, edge))
+            offer, scores, adjustment, win, edge = min(
+                evaluations, key=lambda item: (
+                    continuous.tier(item[3], item[4]) == "PASS",
+                    abs(item[0][0] - item[0][3] - 3),
+                    continuous.implied_probability(item[0][4]) if item[0][4] is not None else 1))
+            total, spread, book, target, price = offer
+            home_proj, away_proj = scores
+            projection = sum(scores)
             side = "OVER"
-            win, edge = continuous.probabilities(projection, target, price)
             chosen = "PASS" if cancelled else continuous.tier(win, edge)
             flags = []
             if cancelled:
@@ -917,6 +1090,8 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                             f"{game['temperature']:.0f}F, {game['wind_speed']:.0f} mph"
                             if number(game.get("temperature")) is not None and number(game.get("wind_speed")) is not None
                             else "Weather unavailable")
+            if game.get("roof_type") == "OUTDOOR" and number(game.get("precipitation_probability"), 0) >= 50:
+                weather_text += ", rain"
             out_tags = []
             for team_side, (roles, missing) in outs.items():
                 labels = sorted(roles)
@@ -924,7 +1099,7 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                     labels.append(f"{missing} DEF starters")
                 if labels:
                     out_tags.append(f"{game[f'{team_side}_team']} {', '.join(labels)}")
-            reason = f"{weather_text} | " + ("OUT: " + "; ".join(out_tags) if out_tags else "Full starters")
+            reason = f"{weather_text} | " + ("OUT: " + "; ".join(out_tags) if out_tags else "No official report")
             row = {
                 "game_id": str(game["id"]), "year": str(game["season"]), "kickoff": game["start_date"],
                 "home_team": game["home_team"], "away_team": game["away_team"],
@@ -974,6 +1149,11 @@ def record(rows, result_field):
 
 def fallback_reason(row):
     return "Pass: model or price unavailable."
+
+
+def availability_reason(row):
+    return re.sub(r"\bFull starters\b", "No official report", str(row.get("reason") or fallback_reason(row)),
+                  flags=re.IGNORECASE)
 
 
 
@@ -1048,7 +1228,7 @@ def export_slate(slate, now):
         if not current_model:
             selected, decision = "PASS", "PASS"
         side = row.get("side") or ("OVER" if number(row.get("projection")) is not None else "")
-        reason = row.get("reason") or fallback_reason(row)
+        reason = availability_reason(row)
         if (not current_model and number(row.get("projection")) is not None
                 and row.get("alternate_available") != "unknown"
                 and not str(row.get("reason", "")).startswith("Pass: prior Under evaluation")):
@@ -1067,6 +1247,7 @@ def export_slate(slate, now):
             "edge": number(row.get("edge")) if current_model else None,
             "win_pct": number(row.get("win_pct")), "odds": number(row.get("odds")) if current_model else None,
             "decision": decision, "tier": selected, "reason": reason,
+            "original_entry": row.get("_entry"),
             "updated_at": row.get("updated_at") or now.isoformat(),
         })
     (REPORT.parent / "daily_slate.json").write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
@@ -1109,7 +1290,10 @@ def report(rows, now, notices, evaluated_ids=None):
             price = number(row.get("odds")) if pct is not None else None
             pick = (f"{side} {value('buydown_total')} / {price:+g}" if price is not None else
                     f"{side} {value('buydown_total')} / —" if side else "—")
-            reason = str(row.get("reason") or fallback_reason(row)).replace("|", "/")
+            entry = row.get("_entry")
+            if entry:
+                pick += f"<br>Entry {entry['line']:g} / {entry['odds']:+g}"
+            reason = availability_reason(row).replace("|", "/")
             decision = row.get("decision") or ("PLAY" if row.get("tier") in {"LEAN", "STRONG LEAN", "TOP PRIORITY"}
                                                else "PASS")
             selected = row.get("tier") or "PASS"
@@ -1246,6 +1430,8 @@ def main():
     now = datetime.now(timezone.utc)
     year = season_year(now)
     rows = read_log()
+    daily_locks = read_daily_locks()
+    save_daily_locks(rows, daily_locks, now)
     invalidate_unverified(rows, now)
     notices = []
     manual_events = read_manual_slate(notices)
@@ -1348,6 +1534,7 @@ def main():
         add_forecast_wind(model_games, venues, now, notices)
     rosters = {season: read_roster(season) for season in upcoming_seasons | manual_seasons}
     collect_espn_injuries(model_games, rosters, notices)
+    collect_espn_news(model_games, rosters, notices)
     unprojected = []
     evaluated = set()
     for game in games:
@@ -1419,6 +1606,7 @@ def main():
     # Lock recorded games even when CFBD omits them from a transient response.
     invalidate_unverified(rows, datetime.now(timezone.utc), evaluated)
     lock_rows(rows, now)
+    save_daily_locks(rows, daily_locks, now)
     save_log(rows)
     report(list(rows.values()) + unprojected, now, notices, {str(game["id"]) for game in model_games})
 

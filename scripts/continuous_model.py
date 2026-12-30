@@ -116,4 +116,6 @@ def tier(win, edge):
         return "TOP PRIORITY"
     if edge >= .035 and win >= .55:
         return "STRONG LEAN"
+    if edge > 0 and win >= .55:
+        return "LEAN"
     return "PASS"

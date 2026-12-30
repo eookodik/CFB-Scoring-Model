@@ -70,6 +70,16 @@ Incomplete feed and roster data are reported in collection logs. ESPN does not r
 starter status, replacement recruiting pedigree, career starts, or skill
 shares; maintain verified manual data and check warnings. An empty feed is
 not proof that all players are available.
+The team news API's headlines, descriptions, and summaries are also scanned for
+named opt-outs, transfer portal departures, missed bowls, and players who will
+not play or are out. Reports must name the player in the same clause as the
+absence; speculative and negated absences are ignored. Starter status must
+come from the depth chart, an explicit starter description in the article, or
+an existing manual entry. Players absent from the roster must also have explicit
+team attribution in the starter description. Dated articles are limited to the 30 days before
+kickoff. Unverified starter reports produce collection warnings, not invented
+roster adjustments. A verified starter without a known skill share is flagged
+but does not receive an invented high-share RB/WR penalty.
 
 CFBD venue records provide coordinates and indoor/outdoor status. For known
 outdoor venues, Open-Meteo's UTC kickoff-hour forecast reduces the total by
@@ -83,10 +93,15 @@ or stadium coverage.
 
 Odds API requests are restricted to FanDuel and DraftKings. The event's
 `/events/{event_id}/odds?markets=alternate_totals&bookmakers=fanduel,draftkings`
-response must contain an Over 2.0 to 3.5 points below that same bookmaker's
-paired main total, with a valid American price. The offer closest to a
-3-point buy-down is selected across the two books; ties use the lower implied
-probability (better price). If no qualifying offer has synced, main total
+response must contain an Over 2.5 to 3.5 points below that same bookmaker's
+paired main total, at -165 or better with a valid American price. Each offer
+is evaluated with its own book's main total and spread, alongside the continuous
+efficiency, pace, roster, and weather inputs. Qualifying PLAY offers take
+precedence over PASS offers; otherwise the offer closest to a 3-point buy-down
+is selected across the two books, with ties using the better price.
+An old alternate becoming too expensive does not veto the game: another offered
+line in the window can qualify. Market steam is not an independent veto.
+If no qualifying offer has synced, main total
 minus 3 is displayed as an unverified fallback and the decision is PASS.
 No odds or price-based edge are invented for the fallback.
 An unavailable or malformed response is marked unverified,
@@ -101,7 +116,8 @@ around the final projection at the selected line (or fallback buy-down).
 Edge is win probability
 minus the price's implied probability. TOP PRIORITY requires at least 58%
 win probability and 6 percentage points of edge; STRONG LEAN requires at
-least 55% and 3.5 points. All others are PASS. Cancelled or postponed games
+least 55% and 3.5 points. LEAN requires at least 55% and strictly positive
+edge. All others are PASS. Cancelled or postponed games
 are PASS. Missing data can prevent evaluation; it is not evidence that an
 unreported player or venue has no effect.
 
@@ -109,6 +125,14 @@ Pregame snapshots freeze at kickoff. New-model results are graded against the
 selected Over buy-down. `results/history_log.csv`
 appends distinct observations and later outcomes; `results/daily_slate.json`
 contains the observed slate and any additional games evaluated in that run.
+`data/daily_locks.json` preserves each game's first verified pregame PLAY entry
+line, price, bookmaker, main total, and timestamp. This is an immutable entry
+record, not an unconditional decision override. Current decisions still require
+a currently verified offer, positive edge, and at least 55% win probability;
+new starter absences and weather are included in every refreshed projection.
+Original entries remain separate from current evaluations in the JSON's
+`original_entry` and beneath the current pick in the table. They survive
+subsequent PASS decisions and unavailable market data.
 The README shows only unstarted games, separating the Eastern calendar day's
 games from future games within 72 hours. Its scorecard includes graded PLAY
 and PASS observations, excludes retrospective entries, and seeds historical
@@ -119,6 +143,8 @@ at the main line without carrying forward Under prices or edges. JSON
 `buy_down_line` includes the fallback for current-model rows; check
 `alternate_available` and `odds` before treating it as a quoted offer.
 Reasons contain only a weather/indoor tag and confirmed key absences, or
-`Full starters` when no key absences are confirmed. That label is not
-independent verification of a complete roster; missing-feed warnings remain
-in the collection log. README reasons are limited to two compact lines.
+`No official report` when no key absences are confirmed. Non-CFP bowls have
+no mandatory official availability report; an empty injury feed never
+establishes full starters. Missing-feed warnings remain in the collection log.
+README reasons are limited to two compact lines and do not repeat projections,
+lines, odds, probabilities, or edges already shown in their columns.
