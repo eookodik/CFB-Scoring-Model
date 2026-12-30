@@ -310,15 +310,16 @@ class ModelTests(unittest.TestCase):
                 {"key": "alternate_totals", "outcomes": [{"name": side, "point": point, "price": price}]}]}]}
 
         for alt, availability, target in [
-                (None, "unknown", 50), ({"bookmakers": None}, "unknown", 50),
-                ({"bookmakers": [{"key": "fanduel", "markets": None}]}, "unknown", 50),
-                (alternate("draftkings", 47), "no", 50),
-                (alternate("fanduel", 46, -110), "no", 50),
+                (None, "unknown", 47), ({"bookmakers": None}, "unknown", 47),
+                ({"bookmakers": [{"key": "fanduel", "markets": None}]}, "unknown", 47),
+                (alternate("draftkings", 47), "unknown", 47),
+                (alternate("fanduel", 46, -110), "unknown", 47),
+                (alternate("fanduel", 48, -110), "yes", 48),
                 (alternate("fanduel", 47.5, -165), "yes", 47.5),
                 (alternate("fanduel", 46.5, -110), "yes", 46.5),
                 (alternate("fanduel", 47, 100), "yes", 47),
-                (alternate("fanduel", 47, -166), "no", 50),
-                (alternate("fanduel", 47, -110, "Under"), "no", 50),
+                (alternate("fanduel", 47, -166), "yes", 47),
+                (alternate("fanduel", 47, -110, "Under"), "unknown", 47),
                 (alternate("fanduel", 47, -110), "yes", 47)]:
             with self.subTest(alt=alt):
                 row = model.update_game(game, None, event, models_for("A", "B", points=40), [], now, alt)
@@ -387,24 +388,24 @@ class ModelTests(unittest.TestCase):
         self.assertEqual((row["bookmaker"], row["current_total"], row["buydown_total"], row["decision"]),
                          ("draftkings", 52, 49, "PLAY"))
 
-    def test_no_qualifying_offer_renders_main_line_and_pass(self):
+    def test_unsynced_offer_renders_fallback_line_and_pass(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
                 "home_team": "A", "away_team": "B"}
         event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
             {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
                                             {"name": "Under", "point": 50}]}]}]}
         alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
-               "outcomes": [{"name": "Over", "point": 47, "price": -166}]}]}]}
+               "outcomes": [{"name": "Over", "point": 45, "price": -166}]}]}]}
         now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
         row = model.update_game(game, None, event, models_for("A", "B", points=40), [], now, alt)
         with tempfile.TemporaryDirectory() as temp, patch.object(model, "REPORT", Path(temp) / "README.md"):
             model.report([row], now, [])
             report = model.REPORT.read_text()
-            self.assertIn("OVER 50.0 / —", report)
-            self.assertIn("PASS (No 3-pt alt offered)", report)
+            self.assertIn("OVER 47.0 / —", report)
+            self.assertNotIn("No 3-pt alt offered", report)
             self.assertNotIn("TOP PRIORITY:", report)
             slate = json.loads((Path(temp) / "daily_slate.json").read_text())
-            self.assertIsNone(slate[0]["buy_down_line"])
+            self.assertEqual(slate[0]["buy_down_line"], 47)
             self.assertEqual(slate[0]["decision"], "PASS")
 
     def test_unverified_pregame_play_is_invalidated_but_locked_history_is_preserved(self):
@@ -432,10 +433,10 @@ class ModelTests(unittest.TestCase):
         before = datetime(2026, 9, 1, 19, tzinfo=timezone.utc)
         self.assertEqual(model.match_event(game, [event]), event)
         row = model.update_game(game, None, event, models_for("A", "B", points=35), [], before)
-        self.assertEqual(row["projection"], 67.9)
+        self.assertEqual(row["projection"], 60.9)
         self.assertEqual(row["tier"], "PASS")
         self.assertNotIn("BLOWOUT", row["flags"])
-        self.assertEqual(row["buydown_total"], 50)
+        self.assertEqual(row["buydown_total"], 47)
         game.update(completed=True, home_points=24, away_points=26)
         event["bookmakers"][0]["markets"][0]["outcomes"][0]["point"] = 99
         after = datetime(2026, 9, 2, tzinfo=timezone.utc)
@@ -443,7 +444,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(locked["current_total"], 50)
         self.assertEqual(locked["close_total"], 50)
         self.assertEqual(locked["result"], "P")
-        self.assertEqual(locked["buydown_result"], "P")
+        self.assertEqual(locked["buydown_result"], "W")
         self.assertIn("GAME_LOCK", locked["flags"])
 
     def test_market_steam_and_book_consistency(self):
@@ -500,12 +501,14 @@ class ModelTests(unittest.TestCase):
                  patch.object(model, "fetch", return_value={"hourly": {
                      "time": ["2026-09-05T20:00"], "wind_speed_10m": [18], "wind_gusts_10m": [25],
                      "temperature_2m": [70], "precipitation_probability": [0]}}) as forecast, \
-                 patch.object(model, "odds", side_effect=lambda path, *a, **k: [event] if path == "/odds" else {}):
+                 patch.object(model, "odds", side_effect=lambda path, *a, **k: [event] if path == "/odds" else {}) as odds_mock:
                 model.main()
                 with (path / "log.csv").open() as f:
                     row = next(csv.DictReader(f))
                 self.assertEqual(row["home_team"], "A")
-                self.assertEqual(row["projection"], "53.9")
+                self.assertEqual(row["projection"], "51.8")
+                odds_mock.assert_any_call("/events/odds-id/odds", "test",
+                                          markets="alternate_totals", oddsFormat="american")
                 self.assertEqual(row["tier"], "PASS")
                 self.assertIn("ALT_PRICE_UNAVAILABLE", row["flags"])
                 parsed = grade_cfb.csv_rows((path / "log.csv").read_text(),
@@ -778,7 +781,7 @@ class ModelTests(unittest.TestCase):
                 row = rows["2"]
                 self.assertEqual((row["open_total"], row["current_total"], row["close_total"]),
                                  ("60.0", "58.0", "58.0"))
-                self.assertEqual((row["raw_total"], row["projection"], row["edge"]), ("56.0", "51.0", ""))
+                self.assertEqual((row["raw_total"], row["projection"], row["edge"]), ("56.0", "51.7", ""))
                 self.assertEqual(row["tier"], "PASS")
                 self.assertTrue({"MANUAL", "RETROSPECTIVE", "GAME_LOCK", "ALT_PRICE_UNAVAILABLE"}
                                 .issubset(set(row["flags"].split("|"))))
@@ -1089,7 +1092,7 @@ class NewFeedAndDecisionTests(unittest.TestCase):
         alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
                  "outcomes": [{"name": "Over", "point": 47, "price": -110}]}]}]}
         row = model.update_game(game, None, event, models_for("A", "B", points=38), [], now, alt)
-        self.assertEqual(row["projection"], 74.5)
+        self.assertEqual(row["projection"], 65.4)
         self.assertIn("46F, 8 mph", row["reason"])
         with tempfile.TemporaryDirectory() as temp, patch.object(model, "REPORT", Path(temp) / "README.md"):
             model.report([row], now, [])

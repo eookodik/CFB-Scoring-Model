@@ -23,6 +23,17 @@ at least 10 yards. The score multiplier adds the offense's explosive rate
 and opponent's rate allowed, each relative to a 12% baseline; missing rates
 contribute no adjustment.
 
+Baseline team scores blend 65% continuous efficiency projection with 35%
+market-implied team points from the selected FanDuel/DraftKings total and home
+spread: home `(total - spread) / 2`, away `(total + spread) / 2`.
+Without a spread, the market total is split in the continuous model's scoring
+proportions. Roster and weather adjustments are then applied symmetrically.
+For SMU, Texas, USC, Miami, Utah, and Georgia with market-implied points of at
+least 22, the final score is floored at the greater of 22 and implied points
+minus 7.5. This heuristic guardrail is disabled only when that team's QB1
+and a high-share RB/WR are both confirmed unavailable; questionable players
+do not disable it. These weights and floors are not empirically validated.
+
 ## Availability and weather
 
 An unavailable starting QB's replacement is tier 1 with at least five starts,
@@ -71,11 +82,14 @@ or stadium coverage.
 ## Lines, grades, and tracking
 
 Odds API requests are restricted to FanDuel and DraftKings. The event's
-`alternate_totals` response must contain an Over 2.5 to 3.5 points below
-that same bookmaker's paired main total, at American odds of -165 or better.
-The qualifying offer with the highest projected edge is selected across the two
-books. If there is no qualifying offer, the main line is displayed and the
-decision is PASS. An unavailable or malformed response is marked unverified,
+`/events/{event_id}/odds?markets=alternate_totals&bookmakers=fanduel,draftkings`
+response must contain an Over 2.0 to 3.5 points below that same bookmaker's
+paired main total, with a valid American price. The offer closest to a
+3-point buy-down is selected across the two books; ties use the lower implied
+probability (better price). If no qualifying offer has synced, main total
+minus 3 is displayed as an unverified fallback and the decision is PASS.
+No odds or price-based edge are invented for the fallback.
+An unavailable or malformed response is marked unverified,
 not as proof that no offer exists; stale pregame plays are invalidated.
 When the current model cannot be refreshed, prior projections are retained in
 the market log but hidden from the published slate.
@@ -83,7 +97,7 @@ Manual lines have no alternate price. Low projections remain
 Over evaluations and can only be marked PASS, never Under picks.
 
 Win probability is a normal probability with a 13.5-point standard deviation
-around the final projection at the selected line (or main line if no offer).
+around the final projection at the selected line (or fallback buy-down).
 Edge is win probability
 minus the price's implied probability. TOP PRIORITY requires at least 58%
 win probability and 6 percentage points of edge; STRONG LEAN requires at
@@ -102,4 +116,9 @@ plays from `data/cfb_settled_log.csv`. Legacy records were graded against
 their original main totals and may not be directly comparable with new
 buy-down decisions. Existing Under snapshots are shown as Over PASS entries
 at the main line without carrying forward Under prices or edges. JSON
-`buy_down_line` is null when no qualifying alternate is verified.
+`buy_down_line` includes the fallback for current-model rows; check
+`alternate_available` and `odds` before treating it as a quoted offer.
+Reasons contain only a weather/indoor tag and confirmed key absences, or
+`Full starters` when no key absences are confirmed. That label is not
+independent verification of a complete roster; missing-feed warnings remain
+in the collection log. README reasons are limited to two compact lines.

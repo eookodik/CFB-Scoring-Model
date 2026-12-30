@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from scripts import cfb_model as model
 from scripts import continuous_model as continuous
 
@@ -184,7 +186,7 @@ def test_low_projection_is_only_evaluated_as_over_and_passes_without_over_price(
     alt = {"bookmakers": [{"key": "x", "markets": [{"key": "alternate_totals",
              "outcomes": [{"name": "Under", "point": 123, "price": -110}]}]}]}
     row = model.update_game(game, None, event, build_models(), [], now, alt)
-    assert (row["side"], row["buydown_total"], row["odds"], row["decision"]) == ("OVER", 120, "", "PASS")
+    assert (row["side"], row["buydown_total"], row["odds"], row["decision"]) == ("OVER", 117, "", "PASS")
     game.update(completed=True, home_points=50, away_points=50)
     locked = model.update_game(game, row, event, {}, [], now + timedelta(hours=5), alt)
     assert (locked["result"], locked["buydown_result"]) == ("L", "L")
@@ -198,3 +200,64 @@ def test_postponement_cancels_existing_play_without_new_market():
     result = model.update_game(game, row, None, {}, [], now)
     assert (result["tier"], result["decision"]) == ("PASS", "PASS")
     assert "CANCELLED_OR_POSTPONED" in result["flags"]
+
+
+def test_baseline_blends_team_market_points_before_symmetric_adjustments():
+    game = {"home_team": "A", "away_team": "B"}
+    scores = model.calibrated_scores(
+        game, (40, 20), 54, -10, {"home": -3.5, "away": 1.5}, -2,
+        {"home": (set(), 0), "away": (set(), 0)})
+    assert scores == pytest.approx((.65 * 40 + .35 * 32 - 4.5,
+                                    .65 * 20 + .35 * 22 + .5))
+    no_spread = model.calibrated_scores(
+        game, (40, 20), 54, None, {"home": 0, "away": 0}, 0,
+        {"home": (set(), 0), "away": (set(), 0)})
+    assert no_spread == pytest.approx((.65 * 40 + .35 * 36, .65 * 20 + .35 * 18))
+    modest_market = model.calibrated_scores(
+        {"home_team": "Texas", "away_team": "B"}, (14, 24), 50, 4,
+        {"home": 0, "away": 0}, 0, {"home": (set(), 0), "away": (set(), 0)})
+    assert modest_market[0] >= 22
+
+
+@pytest.mark.parametrize("team", ["SMU", "Texas", "USC", "Miami", "Utah", "Georgia"])
+@pytest.mark.parametrize("side", ["home", "away"])
+def test_power_offenses_do_not_collapse_without_multiple_confirmed_key_outs(team, side):
+    game = {"home_team": "Opponent", "away_team": "Opponent", "seasonType": "postseason"}
+    game[f"{side}_team"] = team
+    index = 0 if side == "home" else 1
+    spread = -16 if side == "home" else 16
+    def projection(entries):
+        adjustment, _ = model.team_roster_adjustments(game, entries, set())
+        return model.calibrated_scores(
+            game, (14, 14), 60, spread, adjustment, 0, model.key_outs(game, entries))[index]
+    qb = {"team": team, "position": "QB", "status": "OUT"}
+    wr = {"team": team, "position": "WR", "status": "QUESTIONABLE", "target_share": .3}
+    assert projection([]) >= 38 - 7.5
+    assert projection([qb]) >= 38 - 7.5
+    assert projection([qb, wr]) >= 38 - 7.5
+    assert projection([qb, dict(wr, status="OUT")]) < 22
+    assert projection([dict(qb, starting_qb="no"), dict(wr, status="OUT")]) >= 38 - 7.5
+
+
+def test_closest_real_alternate_and_compact_confirmed_out_reason():
+    now = datetime(2026, 9, 8, 12, tzinfo=timezone.utc)
+    game = {"id": 100, "season": 2026, "start_date": (now + timedelta(hours=4)).isoformat(),
+            "home_team": "A", "away_team": "B", "roof_type": "OUTDOOR",
+            "temperature": 48, "wind_speed": 6}
+    event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
+        {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
+                                     {"name": "Under", "point": 50}]}]}]}
+    alternate = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
+                 "outcomes": [{"name": "Over", "point": 48, "price": -110},
+                              {"name": "Over", "point": 46.5, "price": -110},
+                              {"name": "Over", "point": 47, "price": -190}]}]}]}
+    roster = [{"team": "A", "position": "QB", "status": "OUT"},
+              {"team": "A", "position": "RB", "status": "OUT", "touch_share": 30},
+              {"team": "B", "position": "QB", "status": "QUESTIONABLE"}]
+    row = model.update_game(game, None, event, build_models(), roster, now, alternate)
+    assert (row["buydown_total"], row["odds"], row["alternate_available"]) == (47, -190, "yes")
+    assert row["reason"] == "48F, 6 mph | OUT: A QB1, RB1"
+    healthy = model.update_game(dict(game, roof_type="INDOOR"), None, event, build_models(), [], now)
+    assert healthy["reason"] == "Indoor | Full starters"
+    assert (healthy["buydown_total"], healthy["odds"], healthy["edge"],
+            healthy["alternate_available"], healthy["decision"]) == (47, "", "", "unknown", "PASS")

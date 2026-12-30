@@ -203,6 +203,53 @@ def defensive_absences(team, entries, bowl):
                and (row.get("starting_db") or "").strip().lower() != "no")
 
 
+def offensive_absence(row):
+    if row.get("status", "").strip().upper() not in UNAVAILABLE:
+        return None
+    position = row.get("position", "").strip().upper()
+    if position == "QB":
+        starting = (row.get("starting_qb") or "").strip().lower()
+        if starting not in {"", "yes", "no"}:
+            raise ValueError(f"Invalid starting_qb value for {row.get('player', 'QB')}: {starting}")
+        return "QB1" if starting != "no" else None
+    if position in {"RB", "WR"}:
+        share = number(row.get("touch_share") or row.get("target_share"))
+        if share is not None and (share / 100 if share > 1 else share) >= .25:
+            return position + "1"
+    return None
+
+
+def key_outs(game, entries):
+    outs = {}
+    for side in ("home", "away"):
+        team = game[f"{side}_team"]
+        roles = {role for row in entries if key(row.get("team", "")) == key(team)
+                 and (role := offensive_absence(row))}
+        missing = defensive_absences(team, entries, is_bowl(game))
+        outs[side] = (roles, missing)
+    return outs
+
+
+def calibrated_scores(game, scores, total, spread, adjustment, weather, outs):
+    home, away = scores
+    if spread is not None:
+        market_home = (total - spread) / 2
+    else:
+        market_home = total * home / (home + away) if home + away > 0 else total / 2
+    market_scores = (market_home, total - market_home)
+    result = []
+    for side, raw, implied in zip(("home", "away"), scores, market_scores):
+        projected = .65 * raw + .35 * implied + adjustment[side] + weather / 2
+        roles, _ = outs[side]
+        multiple_out = "QB1" in roles and bool(roles & {"RB1", "WR1"})
+        if (key(game[f"{side}_team"]) in {"smu", "texas", "usc", "miami", "miamifl",
+                                         "utah", "georgia"}
+                and implied >= 22 and not multiple_out):
+            projected = max(projected, 22, implied - 7.5)
+        result.append(projected)
+    return tuple(result)
+
+
 def team_roster_adjustments(game, entries, confirmed_qbs):
     adjustments = {"home": 0.0, "away": 0.0}
     descriptions = []
@@ -217,14 +264,12 @@ def team_roster_adjustments(game, entries, confirmed_qbs):
             status = row.get("status", "").strip().upper()
             if status not in UNAVAILABLE:
                 continue
-            starting = (row.get("starting_qb") or "").strip().lower()
-            if position == "QB" and starting not in {"", "yes", "no"}:
-                raise ValueError(f"Invalid starting_qb value for {row.get('player', 'QB')}: {starting}")
-            if position == "QB" and starting != "no":
+            role = offensive_absence(row)
+            if role == "QB1":
                 adjustment = replacement_adjustment(row, bowl)
                 adjustments[side] += adjustment
                 descriptions.append(f"{team} QB {replacement_qb_tier(row, bowl)} {adjustment:+.1f}")
-            elif position in {"RB", "WR"}:
+            elif role in {"RB1", "WR1"}:
                 share = number(row.get("touch_share") or row.get("target_share"))
                 if share is not None and share > 1:
                     share /= 100
@@ -771,8 +816,8 @@ def offered_alternates(event, alternate):
             for outcome in item.get("outcomes", []):
                 point, price = number(outcome.get("point")), number(outcome.get("price"))
                 if (outcome.get("name", "").upper() == "OVER" and point is not None
-                        and 2.5 <= total - point <= 3.5 and price is not None
-                        and (price >= 100 or -165 <= price <= -100)):
+                        and 2.0 <= total - point <= 3.5 and price is not None
+                        and (price >= 100 or price <= -100)):
                     offers.append((total, spread, name, point, price))
     return offers
 
@@ -837,24 +882,22 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
             home_profile, away_profile = profiles.get("home") or {}, profiles.get("away") or {}
             home_proj, away_proj = continuous.project(models[home], models[away], home_profile, away_profile)
             raw = home_proj + away_proj
-            adjustment, descriptions = team_roster_adjustments(game, roster, confirmed_qbs)
+            adjustment, _ = team_roster_adjustments(game, roster, confirmed_qbs)
             weather = weather_adjustment(game)
+            outs = key_outs(game, roster)
             offers = offered_alternates(event, alternate)
             if offers:
-                # Choose the qualifying offer with the highest model edge, using its own main line.
-                preliminary = raw + sum(adjustment.values()) + weather
-                total, spread, book, target, price = max(
-                    offers, key=lambda offer: continuous.probabilities(
-                        preliminary + bowl_favorite_boost(game, offer[1], models, profiles, roster)[1],
-                        offer[3], offer[4])[1])
+                total, spread, book, target, price = min(
+                    offers, key=lambda offer: (
+                        abs(offer[0] - offer[3] - 3),
+                        continuous.implied_probability(offer[4])))
             else:
-                target, price = total, None
+                target, price = total - 3, None
             favorite, boost = bowl_favorite_boost(game, spread, models, profiles, roster)
             if favorite:
                 adjustment[favorite] += boost
-                descriptions.append(f"{game[f'{favorite}_team']} favorite/depleted defense +{boost:.1f}")
-            home_proj += adjustment["home"] + weather / 2
-            away_proj += adjustment["away"] + weather / 2
+            home_proj, away_proj = calibrated_scores(
+                game, (home_proj, away_proj), total, spread, adjustment, weather, outs)
             projection = home_proj + away_proj
             side = "OVER"
             win, edge = continuous.probabilities(projection, target, price)
@@ -874,11 +917,14 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                             f"{game['temperature']:.0f}F, {game['wind_speed']:.0f} mph"
                             if number(game.get("temperature")) is not None and number(game.get("wind_speed")) is not None
                             else "Weather unavailable")
-            pace = (models[home]["plays"] + models[away]["plays"]) / 60
-            explosive = _mean([home_profile.get("explosive"), away_profile.get("explosive")])
-            exp_text = f"{100 * explosive:.1f}% explosive" if explosive is not None else "explosive data unavailable"
-            reason = (f"{weather_text}; {', '.join(descriptions) if descriptions else 'QB/roster data may be incomplete'}; "
-                      f"{pace:.2f} plays/min, {exp_text}.")
+            out_tags = []
+            for team_side, (roles, missing) in outs.items():
+                labels = sorted(roles)
+                if missing:
+                    labels.append(f"{missing} DEF starters")
+                if labels:
+                    out_tags.append(f"{game[f'{team_side}_team']} {', '.join(labels)}")
+            reason = f"{weather_text} | " + ("OUT: " + "; ".join(out_tags) if out_tags else "Full starters")
             row = {
                 "game_id": str(game["id"]), "year": str(game["season"]), "kickoff": game["start_date"],
                 "home_team": game["home_team"], "away_team": game["away_team"],
@@ -890,8 +936,7 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                 "projection": round(projection, 2), "side": side,
                 "edge": "" if edge is None else round(edge, 6), "win_pct": round(win, 6),
                 "buydown_total": target, "buydown_edge": "",
-                "alternate_available": ("unknown" if not valid_alternate_response(alternate)
-                                        else "yes" if price is not None else "no"),
+                "alternate_available": "yes" if price is not None else "unknown",
                 "roster_adjustment": round(sum(adjustment.values()), 2), "style_adjustment": "",
                 "chunk_adjustment": "", "flags": "|".join(flags), "reason_tags": "",
                 "tier": chosen, "decision": "PLAY" if chosen != "PASS" else "PASS",
@@ -1014,7 +1059,7 @@ def export_slate(slate, now):
             "matchup": f"{row['away_team']} at {row['home_team']}",
             "market": side.lower() or None, "main_line": number(row.get("current_total")),
             "buy_down_line": (number(row.get("buydown_total"))
-                              if row.get("alternate_available") == "yes" else None),
+                              if current_model or row.get("alternate_available") == "yes" else None),
             "alternate_available": row.get("alternate_available") or "unknown",
             "away_projection": None if stale else number(row.get("away_projection")),
             "home_projection": None if stale else number(row.get("home_projection")),
@@ -1074,10 +1119,6 @@ def report(rows, now, notices, evaluated_ids=None):
                         and row.get("alternate_available") != "unknown"
                         and not str(row.get("reason", "")).startswith("Pass: prior Under evaluation")):
                     reason = "Pass: legacy projection; current model unavailable."
-            if decision == "PASS" and row.get("alternate_available") == "no":
-                decision = "PASS (No 3-pt alt offered)"
-            elif decision == "PASS" and row.get("alternate_available") == "unknown":
-                decision = "PASS (Alt unverified)"
             reason = re.sub(r"^pass:\s*", "", reason, flags=re.IGNORECASE)
             reason = re.sub(r";\s*(?:TOP PRIORITY|STRONG LEAN|PASS):.*$", "", reason)
             reason = "<br>".join(textwrap.wrap(reason, width=48, max_lines=2, placeholder="…"))
@@ -1327,7 +1368,7 @@ def main():
         alternate = None
         if event and "manual_open_total" not in event and market(event)[0] is not None and key(game["home_team"]) in models and key(game["away_team"]) in models:
             try:
-                alternate = odds(f"/events/{event['id']}/odds", odds_key, regions="us",
+                alternate = odds(f"/events/{event['id']}/odds", odds_key,
                                  markets="alternate_totals", oddsFormat="american")
             except (requests.RequestException, ValueError) as exc:
                 reason = failure_reason(exc)
@@ -1343,6 +1384,9 @@ def main():
                     notices.append(f"Alternate totals for {game['away_team']} at "
                                    f"{game['home_team']} returned an invalid response.")
                     alternate = None
+                elif not offered_alternates(event, alternate):
+                    notices.append(f"Alternate totals not synced for {game['away_team']} at "
+                                   f"{game['home_team']}; using main total minus 3 without a quoted price.")
         current_time = datetime.now(timezone.utc)
         confirmed = (confirmed_starting_qbs(game, roster, current_time, notices)
                      if event and current_time < timestamp(game["start_date"]) else set())
@@ -1366,7 +1410,7 @@ def main():
                 "kickoff": game["start_date"], "home_team": game["home_team"], "away_team": game["away_team"],
                 "open_total": event["manual_open_total"] if manual else "—",
                 "current_total": total if total is not None else "—",
-                "projection": "—", "edge": "—", "buydown_total": total if total is not None else "—",
+                "projection": "—", "edge": "—", "buydown_total": total - 3 if total is not None else "—",
                 "side": "OVER" if total is not None else "", "buydown_edge": "—",
                 "alternate_available": "unknown", "tier": "NO MODEL" if total is not None else "NO LINE",
                 "decision": "PASS", "flags": "MANUAL" if manual else "",
