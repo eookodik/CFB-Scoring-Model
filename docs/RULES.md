@@ -71,7 +71,7 @@ or stadium coverage.
 ## Lines, grades, and tracking
 
 Odds API requests are restricted to FanDuel and DraftKings. The event's
-`totals_alternate` response must contain an Over 2.5 to 3.5 points below
+`alternate_totals` response must contain an Over 2.5 to 3.5 points below
 that same bookmaker's paired main total, at American odds of -165 or better.
 The qualifying offer with the highest projected edge is selected across the two
 books. If there is no qualifying offer, the main line is displayed and the

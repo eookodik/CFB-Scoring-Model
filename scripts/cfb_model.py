@@ -766,7 +766,7 @@ def offered_alternates(event, alternate):
         if total is None:
             continue
         for item in book.get("markets", []):
-            if item.get("key") != "totals_alternate":
+            if item.get("key") != "alternate_totals":
                 continue
             for outcome in item.get("outcomes", []):
                 point, price = number(outcome.get("point")), number(outcome.get("price"))
@@ -1328,7 +1328,7 @@ def main():
         if event and "manual_open_total" not in event and market(event)[0] is not None and key(game["home_team"]) in models and key(game["away_team"]) in models:
             try:
                 alternate = odds(f"/events/{event['id']}/odds", odds_key, regions="us",
-                                 markets="totals_alternate", oddsFormat="american")
+                                 markets="alternate_totals", oddsFormat="american")
             except (requests.RequestException, ValueError) as exc:
                 reason = failure_reason(exc)
                 logging.warning("Alternate totals unavailable: %s", reason)

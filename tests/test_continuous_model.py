@@ -64,7 +64,7 @@ def test_projection_and_report_export_play_and_pass(tmp_path):
             "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
     event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
         {"key": "totals", "outcomes": [{"name": "Over", "point": 50}, {"name": "Under", "point": 50}]}]}]}
-    alternate = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "totals_alternate",
+    alternate = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
                   "outcomes": [{"name": "Over", "point": 47, "price": -110},
                                {"name": "Under", "point": 53, "price": -110}]}]}]}
     row = model.update_game(game, None, event, models, [], now, alternate)
@@ -163,7 +163,7 @@ def test_qb_absence_adjusts_projection_without_disqualifying_play():
             "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
     event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
         {"key": "totals", "outcomes": [{"name": "Over", "point": 20}, {"name": "Under", "point": 20}]}]}]}
-    alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "totals_alternate",
+    alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
              "outcomes": [{"name": "Over", "point": 17, "price": -110}]}]}]}
     roster = [{"team": "A", "position": "QB", "status": "OUT", "point_adj": -6},
               {"team": "A", "position": "CB", "status": "OUT"}]
@@ -181,7 +181,7 @@ def test_low_projection_is_only_evaluated_as_over_and_passes_without_over_price(
             "home_team": "A", "away_team": "B", "roof_type": "INDOOR"}
     event = {"home_team": "A", "bookmakers": [{"key": "x", "markets": [{"key": "totals", "outcomes": [
         {"name": "Over", "point": 120}, {"name": "Under", "point": 120}]}]}]}
-    alt = {"bookmakers": [{"key": "x", "markets": [{"key": "totals_alternate",
+    alt = {"bookmakers": [{"key": "x", "markets": [{"key": "alternate_totals",
              "outcomes": [{"name": "Under", "point": 123, "price": -110}]}]}]}
     row = model.update_game(game, None, event, build_models(), [], now, alt)
     assert (row["side"], row["buydown_total"], row["odds"], row["decision"]) == ("OVER", 120, "", "PASS")

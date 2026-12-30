@@ -38,12 +38,12 @@ class ModelTests(unittest.TestCase):
     def test_odds_requests_always_restrict_bookmakers(self):
         with patch.object(model, "fetch", return_value={}) as fetch:
             model.odds("/odds", "key", regions="us", markets="totals")
-            model.odds("/events/123/odds", "key", markets="totals_alternate",
+            model.odds("/events/123/odds", "key", markets="alternate_totals",
                        bookmakers="other")
         for call in fetch.call_args_list:
             self.assertEqual(call.args[1]["bookmakers"], "fanduel,draftkings")
         self.assertEqual(fetch.call_args_list[0].args[1]["markets"], "totals")
-        self.assertEqual(fetch.call_args_list[1].args[1]["markets"], "totals_alternate")
+        self.assertEqual(fetch.call_args_list[1].args[1]["markets"], "alternate_totals")
 
     def test_recent_style_uses_last_five_completed_games_and_both_sides(self):
         target = {"id": 99, "start_date": "2026-09-10T20:00:00Z"}
@@ -307,7 +307,7 @@ class ModelTests(unittest.TestCase):
         now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
         def alternate(book, point, price=-110, side="Over"):
             return {"bookmakers": [{"key": book, "markets": [
-                {"key": "totals_alternate", "outcomes": [{"name": side, "point": point, "price": price}]}]}]}
+                {"key": "alternate_totals", "outcomes": [{"name": side, "point": point, "price": price}]}]}]}
 
         for alt, availability, target in [
                 (None, "unknown", 50), ({"bookmakers": None}, "unknown", 50),
@@ -380,7 +380,7 @@ class ModelTests(unittest.TestCase):
             return {"key": name, "markets": [{"key": "totals", "outcomes": [
                 {"name": "Over", "point": total}, {"name": "Under", "point": total}]}]}
         event = {"home_team": "A", "bookmakers": [book("fanduel", 50), book("draftkings", 52)]}
-        alt = {"bookmakers": [{"key": "draftkings", "markets": [{"key": "totals_alternate",
+        alt = {"bookmakers": [{"key": "draftkings", "markets": [{"key": "alternate_totals",
                "outcomes": [{"name": "Over", "point": 49, "price": -165}]}]}]}
         row = model.update_game(game, None, event, models_for("A", "B", points=40), [],
                                 datetime(2026, 9, 1, 18, tzinfo=timezone.utc), alt)
@@ -393,7 +393,7 @@ class ModelTests(unittest.TestCase):
         event = {"home_team": "A", "bookmakers": [{"key": "fanduel", "markets": [
             {"key": "totals", "outcomes": [{"name": "Over", "point": 50},
                                             {"name": "Under", "point": 50}]}]}]}
-        alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "totals_alternate",
+        alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
                "outcomes": [{"name": "Over", "point": 47, "price": -166}]}]}]}
         now = datetime(2026, 9, 1, 18, tzinfo=timezone.utc)
         row = model.update_game(game, None, event, models_for("A", "B", points=40), [], now, alt)
@@ -1086,7 +1086,7 @@ class NewFeedAndDecisionTests(unittest.TestCase):
             model.add_forecast_wind([game], [{"id": 1, "city": "Annapolis", "dome": False,
                                                "latitude": 38.98, "longitude": -76.51}], now, [])
         self.assertEqual((game["temperature"], game["wind_speed"]), (46, 8))
-        alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "totals_alternate",
+        alt = {"bookmakers": [{"key": "fanduel", "markets": [{"key": "alternate_totals",
                  "outcomes": [{"name": "Over", "point": 47, "price": -110}]}]}]}
         row = model.update_game(game, None, event, models_for("A", "B", points=38), [], now, alt)
         self.assertEqual(row["projection"], 74.5)
