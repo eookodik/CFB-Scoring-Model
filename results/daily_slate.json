@@ -91,13 +91,13 @@
     "away_projection": 20.8,
     "home_projection": 20.49,
     "projection": 41.29,
-    "edge": -0.337802,
+    "edge": -0.33627,
     "win_pct": 0.271573,
-    "odds": -156.0,
+    "odds": -155.0,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "48F, 6 mph; Louisville QB TIER_3 -3.5; 2.29 plays/min, 12.5% explosive.",
-    "updated_at": "2026-12-30T15:59:51.863992+00:00"
+    "updated_at": "2026-12-30T16:06:42.305978+00:00"
   },
   {
     "game_id": "401874428",
@@ -106,18 +106,18 @@
     "matchup": "Penn State at Kentucky",
     "market": "over",
     "main_line": 43.5,
-    "buy_down_line": 40.5,
-    "alternate_available": "yes",
+    "buy_down_line": null,
+    "alternate_available": "no",
     "away_projection": 30.38,
     "home_projection": 23.51,
     "projection": 53.89,
-    "edge": 0.221126,
-    "win_pct": 0.839446,
-    "odds": -162.0,
-    "decision": "PLAY",
-    "tier": "TOP PRIORITY",
+    "edge": null,
+    "win_pct": 0.779339,
+    "odds": null,
+    "decision": "PASS",
+    "tier": "PASS",
     "reason": "42F, 2 mph; QB/roster data may be incomplete; 2.19 plays/min, 11.8% explosive.",
-    "updated_at": "2026-12-30T15:59:51.981241+00:00"
+    "updated_at": "2026-12-30T16:06:42.408822+00:00"
   },
   {
     "game_id": "401874299",
@@ -137,7 +137,7 @@
     "decision": "PLAY",
     "tier": "STRONG LEAN",
     "reason": "Indoor; QB/roster data may be incomplete; 2.37 plays/min, 13.4% explosive.",
-    "updated_at": "2026-12-30T15:59:52.098938+00:00"
+    "updated_at": "2026-12-30T16:06:42.462650+00:00"
   },
   {
     "game_id": "401874429",
@@ -157,7 +157,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "58F, 10 mph; QB/roster data may be incomplete; 2.36 plays/min, 10.1% explosive.",
-    "updated_at": "2026-12-30T15:59:52.326776+00:00"
+    "updated_at": "2026-12-30T16:06:42.517985+00:00"
   },
   {
     "game_id": "401874396",
@@ -171,13 +171,13 @@
     "away_projection": 17.2,
     "home_projection": 21.58,
     "projection": 38.78,
-    "edge": -0.325768,
+    "edge": -0.328796,
     "win_pct": 0.283607,
-    "odds": -156.0,
+    "odds": -158.0,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "61F, 3 mph; QB/roster data may be incomplete; 2.29 plays/min, 9.4% explosive.",
-    "updated_at": "2026-12-30T15:59:52.476634+00:00"
+    "updated_at": "2026-12-30T16:06:42.633567+00:00"
   },
   {
     "game_id": "401874430",
@@ -197,7 +197,7 @@
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
     "reason": "Indoor; QB/roster data may be incomplete; 2.38 plays/min, 11.1% explosive.",
-    "updated_at": "2026-12-30T15:59:52.590686+00:00"
+    "updated_at": "2026-12-30T16:06:42.794575+00:00"
   },
   {
     "game_id": "401874431",
@@ -217,7 +217,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor; Missouri QB TIER_3 -3.5, Baylor QB TIER_3 -3.5; 2.32 plays/min, 10.0% explosive.",
-    "updated_at": "2026-12-30T15:59:52.846763+00:00"
+    "updated_at": "2026-12-30T16:06:42.873499+00:00"
   },
   {
     "game_id": "401874320",
@@ -237,7 +237,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor; QB/roster data may be incomplete; 2.23 plays/min, 14.0% explosive.",
-    "updated_at": "2026-12-30T15:59:52.959190+00:00"
+    "updated_at": "2026-12-30T16:06:43.007254+00:00"
   },
   {
     "game_id": "401874342",
@@ -257,7 +257,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor; BYU defense +1.5 opponent, Georgia favorite/depleted defense +0.5; 2.16 plays/min, 14.5% explosive.",
-    "updated_at": "2026-12-30T15:59:53.154131+00:00"
+    "updated_at": "2026-12-30T16:06:43.070435+00:00"
   },
   {
     "game_id": "401874321",
@@ -277,7 +277,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "54F, 4 mph; QB/roster data may be incomplete; 2.23 plays/min, 14.3% explosive.",
-    "updated_at": "2026-12-30T15:59:53.265063+00:00"
+    "updated_at": "2026-12-30T16:06:43.152318+00:00"
   },
   {
     "game_id": "401874432",
@@ -297,7 +297,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "66F, 3 mph; QB/roster data may be incomplete; 2.17 plays/min, 12.8% explosive.",
-    "updated_at": "2026-12-30T15:59:53.368093+00:00"
+    "updated_at": "2026-12-30T16:06:43.270232+00:00"
   },
   {
     "game_id": "401874433",
@@ -317,7 +317,7 @@
     "decision": "PLAY",
     "tier": "TOP PRIORITY",
     "reason": "71F, 14 mph; QB/roster data may be incomplete; 2.31 plays/min, 13.4% explosive.",
-    "updated_at": "2026-12-30T15:59:53.476617+00:00"
+    "updated_at": "2026-12-30T16:06:43.350727+00:00"
   },
   {
     "game_id": "401923399",
@@ -337,7 +337,7 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "55F, 20 mph; QB/roster data may be incomplete; 2.16 plays/min, 12.8% explosive.",
-    "updated_at": "2026-12-30T15:59:53.596754+00:00"
+    "updated_at": "2026-12-30T16:06:43.439407+00:00"
   },
   {
     "game_id": "401874395",
@@ -357,6 +357,6 @@
     "decision": "PASS",
     "tier": "PASS",
     "reason": "58F, 6 mph; QB/roster data may be incomplete; 2.42 plays/min, 11.8% explosive.",
-    "updated_at": "2026-12-30T15:59:53.715247+00:00"
+    "updated_at": "2026-12-30T16:06:43.495913+00:00"
   }
 ]
