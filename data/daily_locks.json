@@ -46,5 +46,13 @@
     "line": 41.5,
     "odds": -152.0,
     "bookmaker": "draftkings"
+  },
+  "401874342": {
+    "kickoff": "2027-01-01T21:00:00.000Z",
+    "locked_at": "2027-01-01T18:23:59.358400+00:00",
+    "main_line": 49.5,
+    "line": 46.5,
+    "odds": -158.0,
+    "bookmaker": "fanduel"
   }
 }
