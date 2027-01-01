@@ -21,34 +21,6 @@
     "updated_at": "2026-12-16T15:38:31.248562+00:00"
   },
   {
-    "game_id": "401874299",
-    "sport": "CFB",
-    "start_et": "2026-12-30T19:30:00-05:00",
-    "matchup": "Miami at Utah",
-    "market": "over",
-    "main_line": 61.5,
-    "buy_down_line": 58.5,
-    "alternate_available": "yes",
-    "away_projection": 31.4,
-    "home_projection": 31.6,
-    "projection": 63.0,
-    "edge": 0.030608,
-    "win_pct": 0.630608,
-    "odds": -150.0,
-    "decision": "PLAY",
-    "tier": "LEAN",
-    "reason": "Indoor | No official report",
-    "original_entry": {
-      "kickoff": "2026-12-31T00:30:00.000Z",
-      "locked_at": "2026-12-30T16:53:37.049067+00:00",
-      "main_line": 62.5,
-      "line": 59.5,
-      "odds": -145.0,
-      "bookmaker": "draftkings"
-    },
-    "updated_at": "2026-12-30T21:26:29.377733+00:00"
-  },
-  {
     "game_id": "401874429",
     "sport": "CFB",
     "start_et": "2026-12-31T12:00:00-05:00",
@@ -148,17 +120,17 @@
     "main_line": 44.5,
     "buy_down_line": 41.5,
     "alternate_available": "yes",
-    "away_projection": 14.29,
-    "home_projection": 23.54,
-    "projection": 37.82,
-    "edge": -0.204057,
-    "win_pct": 0.392717,
+    "away_projection": 14.31,
+    "home_projection": 23.56,
+    "projection": 37.86,
+    "edge": -0.20297,
+    "win_pct": 0.393804,
     "odds": -148.0,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-31T21:26:13.460380+00:00"
+    "updated_at": "2027-01-01T01:55:58.753846+00:00"
   },
   {
     "game_id": "401874342",
@@ -170,16 +142,16 @@
     "buy_down_line": 46.5,
     "alternate_available": "unknown",
     "away_projection": 16.29,
-    "home_projection": 32.53,
-    "projection": 48.83,
+    "home_projection": 32.52,
+    "projection": 48.82,
     "edge": null,
-    "win_pct": 0.568397,
+    "win_pct": 0.568206,
     "odds": null,
     "decision": "PASS",
     "tier": "PASS",
     "reason": "Indoor | OUT: BYU 1 DEF starters",
     "original_entry": null,
-    "updated_at": "2026-12-31T21:26:13.583424+00:00"
+    "updated_at": "2027-01-01T01:55:58.918862+00:00"
   },
   {
     "game_id": "401874321",
@@ -190,17 +162,17 @@
     "main_line": 43.5,
     "buy_down_line": 40.5,
     "alternate_available": "yes",
-    "away_projection": 23.26,
-    "home_projection": 17.02,
-    "projection": 40.28,
-    "edge": -0.115741,
-    "win_pct": 0.493634,
+    "away_projection": 22.6,
+    "home_projection": 16.29,
+    "projection": 38.89,
+    "edge": -0.156734,
+    "win_pct": 0.452641,
     "odds": -156.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather unavailable | No official report",
+    "reason": "53F, 10 mph, rain | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-31T21:26:13.705432+00:00"
+    "updated_at": "2027-01-01T01:55:59.058970+00:00"
   },
   {
     "game_id": "401874432",
@@ -212,16 +184,16 @@
     "buy_down_line": 35.5,
     "alternate_available": "yes",
     "away_projection": 14.09,
-    "home_projection": 15.59,
-    "projection": 29.68,
-    "edge": -0.287988,
-    "win_pct": 0.333224,
+    "home_projection": 15.63,
+    "projection": 29.72,
+    "edge": -0.286841,
+    "win_pct": 0.334371,
     "odds": -164.0,
     "decision": "PASS",
     "tier": "PASS",
-    "reason": "Weather unavailable | No official report",
+    "reason": "62F, 6 mph | No official report",
     "original_entry": null,
-    "updated_at": "2026-12-31T21:26:13.822738+00:00"
+    "updated_at": "2027-01-01T01:55:59.182803+00:00"
   },
   {
     "game_id": "401874433",
@@ -232,15 +204,15 @@
     "main_line": 55.5,
     "buy_down_line": 52.5,
     "alternate_available": "yes",
-    "away_projection": 30.42,
-    "home_projection": 28.69,
-    "projection": 59.11,
-    "edge": 0.073942,
-    "win_pct": 0.687842,
+    "away_projection": 30.09,
+    "home_projection": 28.36,
+    "projection": 58.46,
+    "edge": 0.056552,
+    "win_pct": 0.670451,
     "odds": -159.0,
     "decision": "PLAY",
-    "tier": "TOP PRIORITY",
-    "reason": "Weather unavailable | No official report",
+    "tier": "STRONG LEAN",
+    "reason": "68F, 14 mph | No official report",
     "original_entry": {
       "kickoff": "2027-01-02T20:30:00.000Z",
       "locked_at": "2026-12-30T16:29:45.890104+00:00",
@@ -249,7 +221,7 @@
       "odds": -161.0,
       "bookmaker": "draftkings"
     },
-    "updated_at": "2026-12-31T21:26:13.949724+00:00"
+    "updated_at": "2027-01-01T01:55:59.272225+00:00"
   },
   {
     "game_id": "401923399",
@@ -260,15 +232,15 @@
     "main_line": 44.5,
     "buy_down_line": 41.5,
     "alternate_available": "yes",
-    "away_projection": 18.31,
-    "home_projection": 28.97,
-    "projection": 47.28,
-    "edge": 0.062659,
-    "win_pct": 0.665833,
-    "odds": -152.0,
-    "decision": "PLAY",
-    "tier": "TOP PRIORITY",
-    "reason": "Weather unavailable | No official report",
+    "away_projection": 17.05,
+    "home_projection": 27.75,
+    "projection": 44.81,
+    "edge": -0.004846,
+    "win_pct": 0.596748,
+    "odds": -151.0,
+    "decision": "PASS",
+    "tier": "PASS",
+    "reason": "56F, 19 mph | No official report",
     "original_entry": {
       "kickoff": "2027-01-02T21:30:00.000Z",
       "locked_at": "2026-12-31T21:26:14.076643+00:00",
@@ -277,7 +249,7 @@
       "odds": -152.0,
       "bookmaker": "draftkings"
     },
-    "updated_at": "2026-12-31T21:26:14.076643+00:00"
+    "updated_at": "2027-01-01T01:55:59.371685+00:00"
   },
   {
     "game_id": "401874395",
@@ -287,16 +259,16 @@
     "market": "over",
     "main_line": 52.5,
     "buy_down_line": 49.5,
-    "alternate_available": "yes",
+    "alternate_available": "unknown",
     "away_projection": 20.95,
-    "home_projection": 33.83,
-    "projection": 54.79,
-    "edge": 0.031071,
-    "win_pct": 0.652283,
-    "odds": -164.0,
-    "decision": "PLAY",
-    "tier": "LEAN",
-    "reason": "Weather unavailable | No official report",
+    "home_projection": 33.82,
+    "projection": 54.76,
+    "edge": null,
+    "win_pct": 0.651633,
+    "odds": null,
+    "decision": "PASS",
+    "tier": "PASS",
+    "reason": "57F, 4 mph | No official report",
     "original_entry": {
       "kickoff": "2027-01-03T00:30:00.000Z",
       "locked_at": "2026-12-31T20:24:25.570220+00:00",
@@ -305,6 +277,6 @@
       "odds": -164.0,
       "bookmaker": "fanduel"
     },
-    "updated_at": "2026-12-31T21:26:14.200409+00:00"
+    "updated_at": "2027-01-01T01:55:59.506778+00:00"
   }
 ]
