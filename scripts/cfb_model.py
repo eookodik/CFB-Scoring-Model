@@ -7,7 +7,6 @@ import logging
 import math
 import os
 import re
-import textwrap
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -32,7 +31,7 @@ COLUMNS = [
     "buydown_total", "buydown_edge", "alternate_available", "roster_adjustment", "style_adjustment", "chunk_adjustment",
     "flags", "reason_tags", "tier", "home_score", "away_score", "result", "buydown_result",
     "reason", "odds", "updated_at",
-    "home_projection", "away_projection", "side", "win_pct", "decision",
+    "home_projection", "away_projection", "side", "win_pct", "decision", "composite_score",
 ]
 DB_POSITIONS = {"DB", "CB", "S", "FS", "SS", "SAF", "NB", "NICKEL"}
 TURNOVER_PLAYS = ("interception", "fumble recovery (opponent)")
@@ -222,6 +221,9 @@ def replacement_qb_tier(row, bowl=False):
 
 
 def replacement_adjustment(row, bowl=False):
+    starter_ypa, replacement_ypa = number(row.get("starter_ypa")), number(row.get("repl_ypa"))
+    if starter_ypa is not None and replacement_ypa is not None:
+        return max(-5.0, min(3.0, 2 * (replacement_ypa - starter_ypa)))
     qb_tier = replacement_qb_tier(row, bowl)
     if qb_tier == "TIER_1":
         return -1.5 if bowl else -2.0
@@ -280,14 +282,7 @@ def calibrated_scores(game, scores, total, spread, adjustment, weather, outs):
     market_scores = (market_home, total - market_home)
     result = []
     for side, raw, implied in zip(("home", "away"), scores, market_scores):
-        projected = .65 * raw + .35 * implied + adjustment[side] + weather / 2
-        roles, _ = outs[side]
-        multiple_out = "QB1" in roles and bool(roles & {"RB1", "WR1"})
-        if (key(game[f"{side}_team"]) in {"smu", "texas", "usc", "miami", "miamifl",
-                                         "utah", "georgia"}
-                and implied >= 22 and not multiple_out):
-            projected = max(projected, 22, implied - 7.5)
-        result.append(projected)
+        result.append(.65 * raw + .35 * implied + adjustment[side] + weather / 2)
     return tuple(result)
 
 
@@ -315,7 +310,12 @@ def team_roster_adjustments(game, entries, confirmed_qbs):
                 if share is not None and share > 1:
                     share /= 100
                 if share is not None and share >= .25:
-                    adjustment = -1.5 - min(1, (share - .25) * 4)
+                    replacement_share = number(row.get("repl_touch_share") or row.get("repl_target_share"))
+                    if replacement_share is not None:
+                        replacement_share = replacement_share / 100 if replacement_share > 1 else replacement_share
+                        replacement_share = max(0, min(1, replacement_share))
+                    adjustment = (-1.5 - min(1, (share - .25) * 4)) * (
+                        max(0, share - replacement_share) / share if replacement_share is not None else 1)
                     adjustments[side] += adjustment
                     descriptions.append(f"{team} {position} {adjustment:+.1f}")
         if defense_out:
@@ -446,7 +446,8 @@ def recent_profile(team, games, plays, history, advanced=(), ranks=None):
             used.append(game)
     profile = {"ppg_allowed_season": None, "ppg_allowed_l5": _mean([_allowed(team, g) for g in games]),
                "takeaways_pg": None, "plays_pg": None, "explosive": None, "explosive_allowed": None, "ypa": None,
-               "ypa_allowed_l4": None, "success": None, "def_rank": (ranks or {}).get(key(team))}
+               "ypa_allowed_l4": None, "success": None, "pass_ppa": None, "red_zone": None,
+               "def_rank": (ranks or {}).get(key(team))}
     season = games[0].get("season") if games else None
     season_games = [g for g in history if g.get("season") == season and g.get("completed")
                     and key(team) in {key(g.get("home_team") or ""), key(g.get("away_team") or "")}]
@@ -454,6 +455,9 @@ def recent_profile(team, games, plays, history, advanced=(), ranks=None):
     ids = {str(g["id"]) for g in games}
     profile["success"] = _mean([number(a.get("offense", {}).get("successRate")) for a in advanced
                                 if key(a.get("team", "")) == key(team) and str(a.get("gameId")) in ids])
+    profile["pass_ppa"] = _mean([number(a.get("offense", {}).get("passingPlays", {}).get("ppa"))
+                                 for a in advanced if key(a.get("team", "")) == key(team)
+                                 and str(a.get("gameId")) in ids])
     if used:
         scrimmage = [p for p in offense if p.get("playType") in PASS_PLAYS | RUSH_PLAYS
                      and number(p.get("yardsGained")) is not None]
@@ -462,6 +466,19 @@ def recent_profile(team, games, plays, history, advanced=(), ranks=None):
             big = sum(number(p["yardsGained"]) >= (20 if p["playType"] in PASS_PLAYS else 10)
                       for p in scrimmage)
             profile["explosive"] = big / len(scrimmage)
+        drives = defaultdict(list)
+        for play in offense:
+            if play.get("driveId") is not None:
+                drives[(str(play.get("gameId")), str(play["driveId"]))].append(play)
+        red_zone = [drive for drive in drives.values()
+                    if any(number(p.get("yardsToGoal")) is not None
+                           and 1 <= number(p["yardsToGoal"]) <= 20
+                           and not p.get("playType", "").startswith(("Extra Point", "Two Point"))
+                           for p in drive)]
+        if red_zone:
+            profile["red_zone"] = sum(any(p.get("playType") in {"Passing Touchdown", "Rushing Touchdown"}
+                                          and p.get("scoring") is True for p in drive)
+                                      for drive in red_zone) / len(red_zone)
         allowed_scrimmage = [p for p in defense if p.get("playType") in PASS_PLAYS | RUSH_PLAYS
                              and number(p.get("yardsGained")) is not None]
         if allowed_scrimmage:
@@ -990,8 +1007,15 @@ def offered_alternates(event, alternate):
     return offers
 
 
+def indoor(game):
+    return game.get("roof_type") == "INDOOR" or key(game.get("venue_name", "")) in {
+        "attstadium", "mercedesbenzstadium", "caesarssuperdome", "statefarmstadium"}
+
+
 def weather_adjustment(game):
-    """Return the total-points weather adjustment for a known outdoor venue."""
+    """Return total-points adjustment for indoor or known outdoor conditions."""
+    if indoor(game):
+        return 1.0
     if game.get("roof_type") != "OUTDOOR":
         return 0.0
     wind = number(game.get("wind_speed"))
@@ -1064,17 +1088,19 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                 scores = calibrated_scores(
                     game, (home_proj, away_proj), main, offered_spread, adjusted, weather, outs)
                 win, edge = continuous.probabilities(sum(scores), target, price)
-                evaluations.append((offer, scores, adjusted, win, edge))
-            offer, scores, adjustment, win, edge = min(
+                score = round(continuous.composite(sum(scores), main, home_profile, away_profile,
+                                                   weather, sum(adjusted.values())), 2)
+                evaluations.append((offer, scores, adjusted, win, edge, score))
+            offer, scores, adjustment, win, edge, score = min(
                 evaluations, key=lambda item: (
-                    continuous.tier(item[3], item[4]) == "PASS",
+                    continuous.tier(item[5]) == "PASS",
                     abs(item[0][0] - item[0][3] - 3),
                     continuous.implied_probability(item[0][4]) if item[0][4] is not None else 1))
             total, spread, book, target, price = offer
             home_proj, away_proj = scores
             projection = sum(scores)
             side = "OVER"
-            chosen = "PASS" if cancelled else continuous.tier(win, edge)
+            chosen = continuous.tier(score)
             flags = []
             if cancelled:
                 flags.append("CANCELLED_OR_POSTPONED")
@@ -1086,11 +1112,11 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                     flags.extend(("RETROSPECTIVE", "GAME_LOCK"))
             if price is None:
                 flags.append("ALT_PRICE_UNAVAILABLE")
-            weather_text = ("Indoor" if game.get("roof_type") == "INDOOR" else
+            weather_text = ("Indoor" if indoor(game) else
                             f"{game['temperature']:.0f}F, {game['wind_speed']:.0f} mph"
                             if number(game.get("temperature")) is not None and number(game.get("wind_speed")) is not None
                             else "Weather unavailable")
-            if game.get("roof_type") == "OUTDOOR" and number(game.get("precipitation_probability"), 0) >= 50:
+            if not indoor(game) and game.get("roof_type") == "OUTDOOR" and number(game.get("precipitation_probability"), 0) >= 50:
                 weather_text += ", rain"
             out_tags = []
             for team_side, (roles, missing) in outs.items():
@@ -1100,6 +1126,8 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                 if labels:
                     out_tags.append(f"{game[f'{team_side}_team']} {', '.join(labels)}")
             reason = f"{weather_text} | " + ("OUT: " + "; ".join(out_tags) if out_tags else "No official report")
+            if price is None:
+                reason += " | Alternate price unverified"
             row = {
                 "game_id": str(game["id"]), "year": str(game["season"]), "kickoff": game["start_date"],
                 "home_team": game["home_team"], "away_team": game["away_team"],
@@ -1114,14 +1142,15 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
                 "alternate_available": "yes" if price is not None else "unknown",
                 "roster_adjustment": round(sum(adjustment.values()), 2), "style_adjustment": "",
                 "chunk_adjustment": "", "flags": "|".join(flags), "reason_tags": "",
-                "tier": chosen, "decision": "PLAY" if chosen != "PASS" else "PASS",
+                "tier": chosen, "composite_score": score,
+                "decision": "PLAY" if chosen != "PASS" and price is not None and not cancelled else "PASS",
                 "home_score": "", "away_score": "", "result": "", "buydown_result": "",
                 "updated_at": now.isoformat(), "odds": "" if price is None else price, "reason": reason,
             }
     if row and cancelled:
         flags = set(filter(None, row.get("flags", "").split("|")))
         flags.add("CANCELLED_OR_POSTPONED")
-        row.update(tier="PASS", decision="PASS", flags="|".join(sorted(flags)),
+        row.update(decision="PASS", flags="|".join(sorted(flags)),
                    reason="Pass: game cancelled or postponed.", updated_at=now.isoformat())
     if row and game.get("completed"):
         flags = set(filter(None, row.get("flags", "").split("|")))
@@ -1141,6 +1170,7 @@ def update_game(game, row, event, models, roster, now, alternate=None, style=Non
 def record(rows, result_field):
     results = [row.get(result_field) for row in rows
                if row.get("tier") in {"TOP PRIORITY", "STRONG LEAN", "LEAN"}
+               and row.get("decision", "PLAY") != "PASS"
                and "RETROSPECTIVE" not in row.get("flags", "").split("|")]
     return f"{results.count('W')}-{results.count('L')}-{results.count('P')}"
 
@@ -1169,6 +1199,16 @@ def append_history(rows):
     new = [r for r in rows if r.get("game_id") and
            (str(r.get("game_id")), str(r.get("updated_at", "")), str(r.get("result", "")),
             str(r.get("buydown_result", ""))) not in signatures]
+    if path.exists() and path.stat().st_size:
+        with path.open(newline="", encoding="utf-8") as file:
+            old_columns = next(csv.reader(file), [])
+        if old_columns != COLUMNS:
+            temporary = path.with_suffix(".csv.tmp")
+            with temporary.open("w", newline="", encoding="utf-8") as file:
+                writer = csv.DictWriter(file, fieldnames=COLUMNS, extrasaction="ignore", lineterminator="\n")
+                writer.writeheader()
+                writer.writerows(previous)
+            temporary.replace(path)
     with path.open("a", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=COLUMNS, extrasaction="ignore", lineterminator="\n")
         if not previous and file.tell() == 0:
@@ -1213,6 +1253,7 @@ def over_only_snapshot(row):
         **row, "side": "OVER", "buydown_total": total if total is not None else "",
         "alternate_available": "unknown",
         "edge": "", "win_pct": "", "odds": "", "tier": "PASS", "decision": "PASS",
+        "composite_score": "",
         "reason": "Pass: prior Under evaluation is not valid for the Over-only model.",
     }
 
@@ -1247,6 +1288,7 @@ def export_slate(slate, now):
             "edge": number(row.get("edge")) if current_model else None,
             "win_pct": number(row.get("win_pct")), "odds": number(row.get("odds")) if current_model else None,
             "decision": decision, "tier": selected, "reason": reason,
+            "composite_score": None if stale else number(row.get("composite_score")),
             "original_entry": row.get("_entry"),
             "updated_at": row.get("updated_at") or now.isoformat(),
         })
@@ -1260,39 +1302,36 @@ def report(rows, now, notices, evaluated_ids=None):
                    key=lambda r: timestamp(r["kickoff"]))
     history = append_history(rows)
     scorecard = performance(history, rows)
-    lines = ["# College football totals", "", f"Updated: {now.astimezone(ET):%Y-%m-%d %I:%M %p %Z}", "",
-             "## PLAY vs. PASS Performance Scorecard", "", "| Decision | W-L-P | Win % |",
-             "|---|---:|---:|"]
-    for decision, (wins, losses, pushes, rate) in scorecard.items():
-        lines.append(f"| {decision} | {wins}-{losses}-{pushes} | "
-                     f"{f'{rate:.1%}' if rate is not None else '—'} |")
+    lines = ["# College football totals", "", f"Updated: {now.astimezone(ET):%Y-%m-%d %I:%M %p %Z}"]
     if notices:
         lines.extend(["", f"Data notices: {len(notices)} (see collection log)."])
         if any(notice.startswith("CFBD_API_KEY missing") for notice in notices):
             lines.append("Live collection unavailable; showing existing records.")
         for notice in notices:
             logging.warning("%s", notice)
-    header = ["| Start ET | Matchup | Away | Home | Total | Pick / Odds | Edge | Win % | Tier | Decision | Reason |",
-              "|---|---|---:|---:|---:|---|---:|---:|---|---|---|"]
+    header = ["| Start ET | Matchup | Away | Home | Total | Pick / Odds | Edge | Win % | Tier | Decision | Reason | Score |",
+              "|---|---|---:|---:|---:|---|---:|---:|---|---|---|---:|"]
 
     def render(group):
         lines.extend(header)
         for row in group:
             def value(field):
-                if field in {"projection", "away_projection", "home_projection"} and (
+                if field in {"projection", "away_projection", "home_projection", "composite_score"} and (
                         "MODEL_STALE" in row.get("flags", "").split("|")):
                     return "—"
                 item = number(row.get(field))
-                return f"{item:.1f}" if item is not None else "—"
+                return f"{item:.2f}" if field == "composite_score" and item is not None else (
+                    f"{item:.1f}" if item is not None else "—")
             pct = number(row.get("win_pct"))
             edge = number(row.get("edge")) if pct is not None else None
             side = row.get("side") or ("OVER" if number(row.get("projection")) is not None else "")
             price = number(row.get("odds")) if pct is not None else None
-            pick = (f"{side} {value('buydown_total')} / {price:+g}" if price is not None else
+            stale = "MODEL_STALE" in row.get("flags", "").split("|")
+            pick = ("—" if stale else f"{side} {value('buydown_total')} / {price:+g}" if price is not None else
                     f"{side} {value('buydown_total')} / —" if side else "—")
             entry = row.get("_entry")
             if entry:
-                pick += f"<br>Entry {entry['line']:g} / {entry['odds']:+g}"
+                pick += f"; Entry {entry['line']:g} / {entry['odds']:+g}"
             reason = availability_reason(row).replace("|", "/")
             decision = row.get("decision") or ("PLAY" if row.get("tier") in {"LEAN", "STRONG LEAN", "TOP PRIORITY"}
                                                else "PASS")
@@ -1305,27 +1344,32 @@ def report(rows, now, notices, evaluated_ids=None):
                     reason = "Pass: legacy projection; current model unavailable."
             reason = re.sub(r"^pass:\s*", "", reason, flags=re.IGNORECASE)
             reason = re.sub(r";\s*(?:TOP PRIORITY|STRONG LEAN|PASS):.*$", "", reason)
-            reason = "<br>".join(textwrap.wrap(reason, width=48, max_lines=2, placeholder="…"))
+            reason = " ".join(reason.split())
             lines.append(f"| {timestamp(row['kickoff']).astimezone(ET):%b %d %-I:%M %p} | "
                          f"{row['away_team']} at {row['home_team']} | {value('away_projection')} | "
                          f"{value('home_projection')} | {value('projection')} | {pick} | "
                          f"{f'{edge:+.1%}' if edge is not None else '—'} | "
                          f"{f'{pct:.1%}' if pct is not None else '—'} | {selected} | "
-                         f"{decision} | {reason} |")
+                         f"{decision} | {reason} | {value('composite_score')} |")
         if not group:
-            lines.append("| — | No games | — | — | — | — | — | — | — | — | — |")
+            lines.append("| — | No games | — | — | — | — | — | — | — | — | — | — |")
 
     today = now.astimezone(ET).date()
     unstarted = [r for r in slate if timestamp(r["kickoff"]) > now
                  and not r.get("completed") and not r.get("result") and not r.get("buydown_result")
                  and not {"GAME_LOCK", "COMPLETED"} & set(r.get("flags", "").split("|"))]
     today_rows = [r for r in unstarted if timestamp(r["kickoff"]).astimezone(ET).date() == today]
-    lines.extend(["", "## Today's Over Totals", ""])
-    render([r for r in today_rows if (r.get("side") or "OVER") == "OVER"])
-    lines.extend(["", "## Upcoming Bowl & CFB Slate (Next 72 Hours)", ""])
-    render([r for r in unstarted if (r.get("side") or "OVER") == "OVER"
-            and timestamp(r["kickoff"]).astimezone(ET).date() > today
-            and timestamp(r["kickoff"]) <= now + timedelta(hours=72)])
+    for title, tiers in (("TOP PRIORITY", {"TOP PRIORITY"}), ("STRONG LEAN", {"STRONG LEAN"}),
+                         ("Other games", {"LEAN", "PASS", "NO MODEL", "NO LINE", ""})):
+        lines.extend(["", f"## {title}", ""])
+        render([r for r in today_rows if (r.get("side") or "OVER") == "OVER"
+                and ((r.get("tier") or "") if number(r.get("win_pct")) is not None
+                     else "PASS") in tiers])
+    lines.extend(["", "## PLAY vs. PASS Performance Scorecard", "", "| Decision | W-L-P | Win % |",
+                  "|---|---:|---:|"])
+    for decision, (wins, losses, pushes, rate) in scorecard.items():
+        lines.append(f"| {decision} | {wins}-{losses}-{pushes} | "
+                     f"{f'{rate:.1%}' if rate is not None else '—'} |")
     REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     evaluated_ids = evaluated_ids or set()
     export_rows = sorted((over_only_snapshot(r) for r in rows if r.get("kickoff") and (
@@ -1357,10 +1401,16 @@ def add_forecast_wind(games, venues, now, notices):
             notices.append(f"Forecast weather unavailable for {label}: kickoff has passed.")
             continue
         venue = venues_by_id.get(str(game.get("venueId")))
+        name = (venue or {}).get("name") or game.get("venue_name") or game.get("venue") or ""
+        known_dome = key(name) in {"attstadium", "mercedesbenzstadium", "caesarssuperdome", "statefarmstadium"}
+        if known_dome:
+            game.update(venue_name=name, roof_type="INDOOR")
+            game.pop("weather_unavailable")
+            continue
         if not venue or not isinstance(venue.get("dome"), bool):
             notices.append(f"Forecast weather unavailable for {label}: venue or indoor status unknown.")
             continue
-        game["venue_name"] = venue.get("city") or venue.get("name") or "Outdoor venue"
+        game["venue_name"] = venue.get("name") or venue.get("city") or "Outdoor venue"
         game["roof_type"] = "INDOOR" if venue["dome"] else "OUTDOOR"
         if venue["dome"]:
             game.pop("weather_unavailable")

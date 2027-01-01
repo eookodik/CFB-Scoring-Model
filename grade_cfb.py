@@ -52,6 +52,8 @@ def decimal(value):
 def decision(row, observed, source, published=None):
     kickoff = instant(row["kickoff"])
     tier = row["tier"].strip().upper()
+    if row.get("decision", "").strip().upper() == "PASS":
+        tier = "PASS"
     if max(observed, published or observed) >= kickoff or "RETROSPECTIVE" in row.get("flags", "").upper():
         return None
     away, home = row["away_team"].strip(), row["home_team"].strip()
@@ -91,6 +93,10 @@ def report_rows(content, published, source):
         if len(columns) < 9:
             continue
         try:
+            if len(columns) >= 11 and columns[9] in {"PLAY", "PASS"}:
+                # Current reports, including unpriced/unmodelled rows, are
+                # reconstructed from their canonical CSV snapshots.
+                continue
             kickoff_text, zone = columns[0].rsplit(" ", 1)
             if zone not in {"EST", "EDT"}:
                 raise ValueError("Missing ET timezone")

@@ -43,7 +43,9 @@ Retrospective entries are excluded from performance.
 Maintain verified player departures in `data/roster_adjustments.csv`. Optional
 columns include `starting_qb`, `starting_db`, `touch_share`, `target_share`,
 `repl_games_started`, `repl_pass_attempts`, `repl_td_int_ratio`, `repl_tds`,
-`repl_ints`, `repl_stars`, `repl_recruit_rank`, `repl_class`, and `repl_ypa`. Shares may be
+`repl_ints`, `repl_stars`, `repl_recruit_rank`, `repl_class`, `starter_ypa`, `repl_ypa`, `repl_touch_share`, and
+`repl_target_share`. Supply comparable verified starter and replacement data;
+shares may be
 fractions or percentages. Set `starting_db` to `no` for a nonstarting
 defensive player; manual defensive entries otherwise count as starters.
 ESPN's incomplete public feed is not proof that

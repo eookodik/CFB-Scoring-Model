@@ -294,12 +294,11 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(model.replacement_adjustment({"repl_games_started": 5, "point_adj": -6}), -2)
 
     def test_buy_down_tier_thresholds_and_guardrails(self):
-        cases = [(.58, .06, "TOP PRIORITY"), (.579, .06, "STRONG LEAN"),
-                 (.55, .035, "STRONG LEAN"), (.55, .0349, "LEAN"),
-                 (.549, .2, "PASS"), (.9, None, "PASS")]
-        for win, edge, expected in cases:
-            with self.subTest(win=win, edge=edge):
-                self.assertEqual(model.continuous.tier(win, edge), expected)
+        cases = [(70, "TOP PRIORITY"), (69.99, "STRONG LEAN"), (60, "STRONG LEAN"),
+                 (59.99, "LEAN"), (52, "LEAN"), (51.99, "PASS")]
+        for score, expected in cases:
+            with self.subTest(score=score):
+                self.assertEqual(model.continuous.tier(score), expected)
 
     def test_buy_down_requires_qualifying_alternate_from_same_book(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
@@ -332,7 +331,8 @@ class ModelTests(unittest.TestCase):
                     self.assertEqual(row["odds"], alt["bookmakers"][0]["markets"][0]["outcomes"][0]["price"])
                     self.assertEqual(row["tier"], "TOP PRIORITY")
                 else:
-                    self.assertEqual(row["tier"], "PASS")
+                    self.assertEqual(row["tier"], "TOP PRIORITY")
+                    self.assertEqual(row["decision"], "PASS")
                     self.assertEqual(row["edge"], "")
 
     def test_roster_adjustments_apply_before_probability_grading(self):
@@ -437,7 +437,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(model.match_event(game, [event]), event)
         row = model.update_game(game, None, event, models_for("A", "B", points=35), [], before)
         self.assertEqual(row["projection"], 60.9)
-        self.assertEqual(row["tier"], "PASS")
+        self.assertEqual(row["decision"], "PASS")
         self.assertNotIn("BLOWOUT", row["flags"])
         self.assertEqual(row["buydown_total"], 47)
         game.update(completed=True, home_points=24, away_points=26)
@@ -463,7 +463,7 @@ class ModelTests(unittest.TestCase):
         changed = model.update_game(game, row, event(53.5), models_for("A", "B", points=36), [], now)
         self.assertEqual(changed["open_total"], 55)
         self.assertNotIn("ANTI_STEAM", changed["flags"])
-        self.assertEqual(changed["tier"], "PASS")
+        self.assertEqual(changed["decision"], "PASS")
 
     def test_earlier_rescheduled_kickoff_locks_existing_snapshot(self):
         game = {"id": 1, "season": 2026, "start_date": "2026-09-01T20:00:00Z",
@@ -514,7 +514,7 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(row["projection"], "51.8")
                 odds_mock.assert_any_call("/events/odds-id/odds", "test",
                                           markets="alternate_totals", oddsFormat="american")
-                self.assertEqual((row["tier"], row["decision"]), ("TOP PRIORITY", "PLAY"))
+                self.assertEqual((row["tier"], row["decision"]), ("LEAN", "PLAY"))
                 self.assertNotIn("ALT_PRICE_UNAVAILABLE", row["flags"])
                 entry = json.loads((path / "daily_locks.json").read_text())["7"]
                 self.assertEqual((entry["line"], entry["odds"]), (47, -110))
@@ -522,7 +522,7 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(exported["original_entry"], entry)
                 parsed = grade_cfb.csv_rows((path / "log.csv").read_text(),
                                             datetime(2026, 9, 1, tzinfo=timezone.utc), "test")
-                self.assertEqual(parsed[0]["tier"], "TOP PRIORITY")
+                self.assertEqual(parsed[0]["tier"], "LEAN")
                 self.assertEqual(forecast.call_args.args[1]["wind_speed_unit"], "mph")
                 self.assertTrue(all(call.args[0] not in {"/games/weather", "/player/portal"}
                                     for call in cfbd_mock.call_args_list))
@@ -618,7 +618,7 @@ class ModelTests(unittest.TestCase):
                 with (path / "log.csv").open() as f:
                     self.assertEqual({row["game_id"] for row in csv.DictReader(f)}, {"0", "1", "2"})
                 report = (path / "report.md").read_text()
-                self.assertIn("| Away 1 at Home 1 |", report)
+                self.assertNotIn("| Away 1 at Home 1 |", report)
                 self.assertNotIn("| Away 0 at Home 0 |", report)
                 self.assertNotIn("| Away 2 at Home 2 |", report)
                 self.assertNotIn("Away 3 at Home 3", report)
@@ -718,9 +718,9 @@ class ModelTests(unittest.TestCase):
                  patch.object(model, "odds", return_value=events):
                 model.main()
                 report = (path / "report.md").read_text()
-                self.assertIn("Away 0 at Home 0", report)
-                self.assertIn("Away 1 at Home 1", report)
-                self.assertEqual(report.count("model or paired total unavailable."), 2)
+                self.assertNotIn("Away 0 at Home 0", report)
+                self.assertNotIn("Away 1 at Home 1", report)
+                self.assertNotIn("model or paired total unavailable.", report)
                 self.assertEqual(model.read_log(), {})
                 slate = json.loads((path / "daily_slate.json").read_text())
                 self.assertEqual([row["main_line"] for row in slate], [50, None])
@@ -791,18 +791,18 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual((row["open_total"], row["current_total"], row["close_total"]),
                                  ("60.0", "58.0", "58.0"))
                 self.assertEqual((row["raw_total"], row["projection"], row["edge"]), ("56.0", "51.7", ""))
-                self.assertEqual(row["tier"], "PASS")
+                self.assertEqual(row["decision"], "PASS")
                 self.assertTrue({"MANUAL", "RETROSPECTIVE", "GAME_LOCK", "ALT_PRICE_UNAVAILABLE"}
                                 .issubset(set(row["flags"].split("|"))))
                 self.assertEqual(row["side"], "OVER")
                 self.assertEqual(row["result"], "W")
-                self.assertEqual(rows["3"]["tier"], "PASS")
+                self.assertEqual(rows["3"]["decision"], "PASS")
                 self.assertEqual(rows["3"]["result"], "W")
                 self.assertEqual(model.record(list(rows.values()), "result"), "0-0-0")
                 self.assertEqual(rows["4"]["current_total"], "55.0")
                 report = (path / "report.md").read_text()
                 self.assertNotIn("D at C", report)
-                self.assertIn("H at G", report)
+                self.assertNotIn("H at G", report)
                 model.main()
                 self.assertEqual(model.read_log()["2"], row)
 
@@ -936,7 +936,7 @@ class NewFeedAndDecisionTests(unittest.TestCase):
                                                           "precipitation_probability": 50}), -4.6)
         self.assertEqual(model.weather_adjustment({**outdoor, "roof_type": "INDOOR",
                                                     "wind_speed": 30, "temperature": 20,
-                                                    "precipitation_probability": 90}), 0)
+                                                    "precipitation_probability": 90}), 1)
         self.assertEqual(model.weather_adjustment({"roof_type": "OUTDOOR"}), 0)
 
     def test_replacement_tiers_and_dropoff_thresholds(self):

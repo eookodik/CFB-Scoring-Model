@@ -112,9 +112,18 @@ class GraderTests(unittest.TestCase):
                           lambda day: [event("1")])
         self.assertEqual(observed["result"], "WIN")
 
+    def test_unpriced_composite_tier_is_not_a_published_play(self):
+        published = datetime(2026, 12, 19, 16, tzinfo=timezone.utc)
+        row = ("kickoff,away_team,home_team,tier,decision,current_total,buydown_total,side,win_pct,updated_at\n"
+               "2026-12-19T17:00:00Z,Away,Home,TOP PRIORITY,PASS,50,47,OVER,0.7,"
+               "2026-12-19T15:00:00Z\n")
+        observed = grader.csv_rows(row, published, "csv")[0]
+        self.assertEqual(observed["tier"], "PASS")
+
     def test_continuous_report_rows_are_read_from_csv_not_misparsed(self):
         text = """Updated: 2026-12-19 10:00 AM EST
 | Sat Dec 19 12:00 PM EST | Away at Home | 24 | 26 | 50 | UNDER 53 / -110 | +7.0% | 60.0% | STRONG LEAN | PLAY | Reason |
+| Dec 19 1:00 PM | Other at Home | — | — | — | — | — | — | PASS | PASS | No model | — |
 """
         self.assertEqual(grader.report_rows(text, datetime(2026, 12, 19, 15, 1, tzinfo=timezone.utc), "report"), [])
 
