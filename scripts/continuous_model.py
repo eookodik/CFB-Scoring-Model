@@ -109,13 +109,34 @@ def probabilities(projection, line, price):
     return win, None if implied is None else win - implied
 
 
-def tier(win, edge):
-    if edge is None:
-        return "PASS"
-    if edge >= .06 and win >= .58:
+def matchup_signal(home, away):
+    """Bounded matchup signal; missing measurements contribute no adjustment."""
+    def component(profile, field, baseline, scale):
+        value = profile.get(field)
+        return max(-1, min(1, (value - baseline) / scale)) if value is not None else 0
+
+    def offense(profile, defense):
+        return (component(profile, "explosive", .12, .08) * 2
+                + component(defense, "explosive_allowed", .12, .08) * 2
+                + component(profile, "ypa", 7, 3)
+                + component(profile, "pass_ppa", .2, .4)
+                + component(profile, "red_zone", .6, .25))
+    return offense(home, away) + offense(away, home)
+
+
+def composite(projection, main_total, home, away, weather, roster):
+    # Projection already includes weather and roster; the smaller explicit
+    # components give those signals additional weight in the ranking.
+    score = (50 + 2 * (projection - (main_total - 3))
+             + matchup_signal(home, away) + .5 * weather + .5 * roster)
+    return max(0, min(100, score))
+
+
+def tier(score):
+    if score >= 70:
         return "TOP PRIORITY"
-    if edge >= .035 and win >= .55:
+    if score >= 60:
         return "STRONG LEAN"
-    if edge > 0 and win >= .55:
+    if score >= 52:
         return "LEAN"
     return "PASS"

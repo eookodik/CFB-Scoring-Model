@@ -28,11 +28,8 @@ market-implied team points from the selected FanDuel/DraftKings total and home
 spread: home `(total - spread) / 2`, away `(total + spread) / 2`.
 Without a spread, the market total is split in the continuous model's scoring
 proportions. Roster and weather adjustments are then applied symmetrically.
-For SMU, Texas, USC, Miami, Utah, and Georgia with market-implied points of at
-least 22, the final score is floored at the greater of 22 and implied points
-minus 7.5. This heuristic guardrail is disabled only when that team's QB1
-and a high-share RB/WR are both confirmed unavailable; questionable players
-do not disable it. These weights and floors are not empirically validated.
+There are no team-specific floors or raw scoring-defense thresholds.
+These weights are not empirically validated.
 
 ## Availability and weather
 
@@ -49,9 +46,15 @@ relief YPA of at least 7.5 also qualifies for regular-season tier 2. Unknown rep
 information currently falls into tier 3; that is an assumption, not evidence
 that the replacement lacks talent. Legacy `point_adj` values do not set QB
 penalties, and a QB absence alone does not determine the decision.
+When both verified `starter_ypa` and `repl_ypa` are provided, use twice the
+replacement-minus-starter YPA difference instead, bounded from -5 to +3 points.
 
 For a ruled-out RB or WR with a touch or target share of at least 25%, the
-offense loses 1.5 to 2.5 points based on share. Each missing starting
+offense loses 1.5 to 2.5 points based on share. If a verified
+`repl_touch_share` or `repl_target_share` is supplied, the
+loss is scaled by the remaining share after subtracting the replacement's
+share (down to zero). Use comparable share measures for the same role.
+Each missing starting
 CB, S, EDGE, or LB adds 1.5 points to the opposing offense in postseason,
 capped at 6.5; regular-season CB, S and EDGE absences add 1.2, capped at 5.5.
 Manual defensive entries are assumed to be starters unless `starting_db` is
@@ -84,7 +87,10 @@ but does not receive an invented high-share RB/WR penalty.
 CFBD venue records provide coordinates and indoor/outdoor status. For known
 outdoor venues, Open-Meteo's UTC kickoff-hour forecast reduces the total by
 0.35 points for each mph above 12, 1.5 points when precipitation probability
-is at least 50%, and 1 point below 30°F. Indoor games are exempt. Unknown
+is at least 50%, and 1 point below 30°F. Indoor games receive a heuristic
++1 point instead of outdoor penalties. AT&T Stadium, Mercedes-Benz Stadium,
+Caesars Superdome, and State Farm Stadium are treated as indoor even when the
+venue feed has missing or conflicting roof status. Unknown
 venues or unavailable forecasts are reported and receive no weather
 adjustment; the available venue dataset is not a guarantee of complete bowl
 or stadium coverage.
@@ -96,13 +102,14 @@ Odds API requests are restricted to FanDuel and DraftKings. The event's
 response must contain an Over 2.5 to 3.5 points below that same bookmaker's
 paired main total, at -165 or better with a valid American price. Each offer
 is evaluated with its own book's main total and spread, alongside the continuous
-efficiency, pace, roster, and weather inputs. Qualifying PLAY offers take
+efficiency, pace, roster, and weather inputs. Non-PASS composite tiers take
 precedence over PASS offers; otherwise the offer closest to a 3-point buy-down
 is selected across the two books, with ties using the better price.
 An old alternate becoming too expensive does not veto the game: another offered
 line in the window can qualify. Market steam is not an independent veto.
 If no qualifying offer has synced, main total
-minus 3 is displayed as an unverified fallback and the decision is PASS.
+minus 3 is displayed as an unverified fallback and the decision is PASS; the
+matchup's composite tier remains visible.
 No odds or price-based edge are invented for the fallback.
 An unavailable or malformed response is marked unverified,
 not as proof that no offer exists; stale pregame plays are invalidated.
@@ -113,13 +120,29 @@ Over evaluations and can only be marked PASS, never Under picks.
 
 Win probability is a normal probability with a 13.5-point standard deviation
 around the final projection at the selected line (or fallback buy-down).
-Edge is win probability
-minus the price's implied probability. TOP PRIORITY requires at least 58%
-win probability and 6 percentage points of edge; STRONG LEAN requires at
-least 55% and 3.5 points. LEAN requires at least 55% and strictly positive
-edge. All others are PASS. Cancelled or postponed games
-are PASS. Missing data can prevent evaluation; it is not evidence that an
-unreported player or venue has no effect.
+Price edge is win probability minus the price's implied probability; it is
+displayed separately and does not determine the composite tier. The heuristic
+score is clipped to 0–100 and rounded to two decimals:
+
+`50 + 2 * (projection - (main total - 3)) + matchup signal + 0.5 * weather + 0.5 * net roster adjustment`.
+
+The matchup signal adds both offenses' explosive rate, YPA, passing PPA (EPA
+per pass proxy), and red-zone TD conversion, plus their opponents' explosive
+rates allowed. For each side, the two explosive rates contribute twice their
+deviation from 12% divided by 8 percentage points; YPA contributes its
+deviation from 7 divided by 3; passing PPA its deviation from 0.2 divided by
+0.4; red-zone rate its deviation from 60% divided by 25 percentage points.
+Each individual normalized deviation is clipped to [-1, 1]; missing metrics
+contribute zero. Rates, YPA and red-zone TDs use available play-by-play from
+up to four recent games; passing PPA comes from CFBD advanced game stats.
+Weather and roster also affect the projection, so their explicit terms give
+them additional weight. These values are heuristic, not calibrated forecasts.
+TOP PRIORITY starts at 70, STRONG LEAN at 60, and LEAN at 52; lower scores
+are PASS. A non-PASS tier is a PLAY only with a qualifying verified offer and
+an active game, regardless of price edge; check the displayed price edge
+separately. Cancelled or postponed games have a PASS decision. Missing
+projection or main-line data prevents scoring; an unreported player or venue
+is not evidence of no effect.
 
 Pregame snapshots freeze at kickoff. New-model results are graded against the
 selected Over buy-down. `results/history_log.csv`
@@ -128,13 +151,14 @@ contains the observed slate and any additional games evaluated in that run.
 `data/daily_locks.json` preserves each game's first verified pregame PLAY entry
 line, price, bookmaker, main total, and timestamp. This is an immutable entry
 record, not an unconditional decision override. Current decisions still require
-a currently verified offer, positive edge, and at least 55% win probability;
+a currently verified offer and a non-PASS composite tier;
 new starter absences and weather are included in every refreshed projection.
 Original entries remain separate from current evaluations in the JSON's
 `original_entry` and beneath the current pick in the table. They survive
 subsequent PASS decisions and unavailable market data.
-The README shows only unstarted games, separating the Eastern calendar day's
-games from future games within 72 hours. Its scorecard includes graded PLAY
+The README shows only unstarted games on today's Eastern calendar date, with
+TOP PRIORITY and STRONG LEAN in separate sections above other games, sorted
+chronologically within each section. Its scorecard includes graded PLAY
 and PASS observations, excludes retrospective entries, and seeds historical
 plays from `data/cfb_settled_log.csv`. Legacy records were graded against
 their original main totals and may not be directly comparable with new
@@ -142,9 +166,10 @@ buy-down decisions. Existing Under snapshots are shown as Over PASS entries
 at the main line without carrying forward Under prices or edges. JSON
 `buy_down_line` includes the fallback for current-model rows; check
 `alternate_available` and `odds` before treating it as a quoted offer.
-Reasons contain only a weather/indoor tag and confirmed key absences, or
+Reasons contain a weather/indoor tag and confirmed key absences, or
 `No official report` when no key absences are confirmed. Non-CFP bowls have
 no mandatory official availability report; an empty injury feed never
-establishes full starters. Missing-feed warnings remain in the collection log.
-README reasons are limited to two compact lines and do not repeat projections,
-lines, odds, probabilities, or edges already shown in their columns.
+establishes full starters. Unverified alternate prices are also flagged.
+Missing-feed warnings remain in the collection log.
+README rows use single-line cells and do not repeat projections, lines, odds,
+probabilities, or edges in their reasons.

@@ -39,6 +39,116 @@ def test_model_blends_season_and_last_four_and_responds_to_pace():
     assert explosive > home
 
 
+def test_composite_continuously_values_explosiveness_and_not_raw_scoring_defense():
+    ordinary = {"explosive": .12, "ypa": 7, "pass_ppa": .2, "red_zone": .6}
+    explosive = {"explosive": .21, "ypa": 8.5, "pass_ppa": .5, "red_zone": .8}
+    defense = {"explosive_allowed": .10, "ppg_allowed_season": 18}
+    base = continuous.composite(50, 50, ordinary, defense, 0, 0)
+    improved = continuous.composite(50, 50, explosive, defense, 0, 0)
+    assert improved > base
+    assert improved == continuous.composite(50, 50, explosive,
+                                            {**defense, "ppg_allowed_season": 35}, 0, 0)
+    assert continuous.composite(51, 50, explosive, defense, 1, 0) > improved
+    assert continuous.composite(50, 50, explosive, defense, 0, -2) < improved
+    assert continuous.composite(-100, 50, {}, {}, 0, 0) == 0
+    assert continuous.composite(200, 50, {}, {}, 0, 0) == 100
+
+
+def test_recent_profile_reads_passing_ppa_and_red_zone_from_selected_games():
+    game = {"id": 1, "season": 2026, "completed": True, "home_team": "A", "away_team": "B"}
+    plays = {"1": [
+        {"gameId": 1, "driveId": 1, "offense": "A", "defense": "B",
+         "playType": "Passing Touchdown", "yardsGained": 20, "yardsToGoal": 20, "scoring": True},
+        {"gameId": 1, "driveId": 2, "offense": "B", "defense": "A",
+         "playType": "Rush", "yardsGained": 2},
+    ]}
+    advanced = [{"gameId": 1, "team": "A", "offense": {"passingPlays": {"ppa": .42}}},
+                {"gameId": 2, "team": "A", "offense": {"passingPlays": {"ppa": 100}}}]
+    profile = model.recent_profile("A", [game], plays, [game], advanced)
+    assert profile["pass_ppa"] == .42
+    assert profile["red_zone"] == 1
+    assert profile["ypa"] == 20
+
+
+@pytest.mark.parametrize("name", ["AT&T Stadium", "Mercedes-Benz Stadium", "Caesars Superdome",
+                                 "State Farm Stadium"])
+def test_named_domes_use_indoor_conditions_without_forecast(name):
+    now = datetime(2026, 12, 29, 15, tzinfo=timezone.utc)
+    game = {"home_team": "A", "away_team": "B", "venueId": 42,
+            "start_date": (now + timedelta(hours=4)).isoformat()}
+    notices = []
+    with patch.object(model, "fetch") as fetch:
+        model.add_forecast_wind([game], [{"id": 42, "name": name, "dome": False}], now, notices)
+    fetch.assert_not_called()
+    assert game["roof_type"] == "INDOOR" and model.weather_adjustment(game) == 1
+    assert not notices
+
+
+def test_replacement_scoring_capacity_offsets_verified_losses():
+    game = {"home_team": "A", "away_team": "B"}
+    qb = {"team": "A", "position": "QB", "status": "OUT", "starter_ypa": 8, "repl_ypa": 9}
+    wr = {"team": "A", "position": "WR", "status": "OUT", "target_share": .4}
+    assert model.team_roster_adjustments(game, [qb], set())[0]["home"] == 2
+    full_loss = model.team_roster_adjustments(game, [wr], set())[0]["home"]
+    partial_loss = model.team_roster_adjustments(game, [{**wr, "repl_target_share": .2}], set())[0]["home"]
+    assert partial_loss == pytest.approx(full_loss / 2)
+    assert model.team_roster_adjustments(game, [{**wr, "repl_target_share": .4}], set())[0]["home"] == 0
+
+
+def test_unpriced_composite_remains_ranked_but_not_actionable():
+    now = datetime(2026, 12, 29, 15, tzinfo=timezone.utc)
+    game, event, alternate = live_fixture()
+    priced = model.update_game(game, None, event, build_models(), [], now, alternate)
+    unpriced = model.update_game(game, None, event, build_models(), [], now)
+    assert priced["composite_score"] == unpriced["composite_score"]
+    assert priced["tier"] == unpriced["tier"] != "PASS"
+    assert unpriced["decision"] == "PASS" and unpriced["edge"] == ""
+    assert "Alternate price unverified" in unpriced["reason"]
+
+
+def test_explosive_slow_conference_matchup_is_not_a_defensive_grinder_block():
+    now = datetime(2026, 12, 29, 15, tzinfo=timezone.utc)
+    game, event, alternate = live_fixture(50, ((47, -110),))
+    profiles = {"home": {"explosive": .22, "ypa": 8.5, "pass_ppa": .5, "red_zone": .8},
+                "away": {"ppg_allowed_season": 18, "explosive_allowed": .12}}
+    with patch.object(continuous, "project", return_value=(29, 27)):
+        row = model.update_game(game, None, event, build_models(), [], now, alternate, profiles=profiles)
+        without = model.update_game(game, None, event, build_models(), [], now, alternate)
+    assert row["composite_score"] > without["composite_score"]
+    assert row["tier"] == "TOP PRIORITY" and row["decision"] == "PLAY"
+
+
+def test_report_priorities_are_today_only_and_chronological_with_single_line_cells(tmp_path):
+    now = datetime(2026, 12, 29, 15, tzinfo=timezone.utc)
+    base = {"year": 2026, "home_team": "Home", "side": "OVER", "flags": "", "win_pct": .6,
+            "reason": "Indoor | No official report", "composite_score": 75}
+    def row(name, kickoff, tier):
+        return {**base, "game_id": name, "away_team": name, "kickoff": kickoff, "tier": tier}
+    rows = [row("Late", "2026-12-30T04:30:00Z", "TOP PRIORITY"),
+            row("Early", "2026-12-29T18:00:00Z", "TOP PRIORITY"),
+            row("Strong", "2026-12-29T17:00:00Z", "STRONG LEAN"),
+            row("Tomorrow", "2026-12-30T05:30:00Z", "TOP PRIORITY")]
+    with patch.object(model, "REPORT", tmp_path / "README.md"), patch.object(model, "ROOT", tmp_path):
+        model.report(rows, now, [])
+        text = model.REPORT.read_text()
+    assert text.index("Early at Home") < text.index("Late at Home") < text.index("Strong at Home")
+    assert "Tomorrow at Home" not in text
+    assert all("<br>" not in line and len(line.split("|")) == 14
+               for line in text.splitlines() if " at Home " in line)
+
+
+def test_history_schema_migration_preserves_existing_rows(tmp_path):
+    history = tmp_path / "history_log.csv"
+    history.write_text("game_id,updated_at,result,buydown_result\nold,then,W,W\n")
+    row = {"game_id": "new", "updated_at": "now", "composite_score": 70}
+    with patch.object(model, "REPORT", tmp_path / "README.md"):
+        model.append_history([row])
+    with history.open() as file:
+        rows = list(csv.DictReader(file))
+    assert [item["game_id"] for item in rows] == ["old", "new"]
+    assert rows[0]["result"] == "W" and rows[1]["composite_score"] == "70"
+
+
 def test_replacement_weather_roster_and_probability_boundaries():
     assert model.replacement_qb_tier({"repl_games_started": 5}) == "TIER_1"
     assert model.replacement_qb_tier({"repl_pass_attempts": 80, "repl_td_int_ratio": 1.25}) == "TIER_1"
@@ -50,12 +160,10 @@ def test_replacement_weather_roster_and_probability_boundaries():
     assert model.replacement_adjustment({"repl_stars": 4}) == -1.5
     assert model.weather_adjustment({"roof_type": "OUTDOOR", "wind_speed": 14,
                                      "temperature": 29, "precipitation_probability": 50}) == -3.2
-    assert continuous.tier(.58, .06) == "TOP PRIORITY"
-    assert continuous.tier(.55, .035) == "STRONG LEAN"
-    assert continuous.tier(.549, .2) == "PASS"
-    assert continuous.tier(.55, .001) == "LEAN"
-    assert continuous.tier(.55, 0) == "PASS"
-    assert continuous.tier(.9, None) == "PASS"
+    assert continuous.tier(70) == "TOP PRIORITY"
+    assert continuous.tier(60) == "STRONG LEAN"
+    assert continuous.tier(52) == "LEAN"
+    assert continuous.tier(51.99) == "PASS"
     over, edge = continuous.probabilities(55, 52, -110)
     assert 0 < over < 1
     assert edge is not None
@@ -79,7 +187,8 @@ def test_projection_and_report_export_play_and_pass(tmp_path):
     with patch.object(model, "REPORT", tmp_path / "README.md"):
         model.report([other, row], now, [])
         text = model.REPORT.read_text()
-        assert text.index("Today's Over Totals") < text.index("Upcoming Bowl & CFB Slate")
+        assert text.index("## TOP PRIORITY") < text.index("## STRONG LEAN") < text.index("## Other games")
+        assert "C at A" not in text
         slate = json.loads((tmp_path / "daily_slate.json").read_text())
         assert len(slate) == 2
         assert {entry["decision"] for entry in slate} == {row["decision"], "PASS"}
@@ -109,14 +218,12 @@ def test_report_separates_eastern_dates_and_preserves_every_evaluated_row(tmp_pa
     with patch.object(model, "REPORT", tmp_path / "README.md"), patch.object(model, "ROOT", tmp_path):
         model.report(rows, now, [], evaluated_ids={"manual"})
         text = model.REPORT.read_text()
-        over = text.split("## Today's Over Totals", 1)[1].split("## Upcoming", 1)[0]
-        upcoming = text.split("## Upcoming", 1)[1]
-        assert over.index("legacy at Home") < over.index("later at Home")
+        over = text
         assert "Today's Under Totals" not in text
-        assert "early at Home" in over and "early at Home" not in upcoming
+        assert "early at Home" in over
         assert "OVER 50.0 / —" in over and "prior Under evaluation" in over
-        assert "future at Home" in upcoming and "outside at Home" not in text and "manual at Home" not in text
-        assert "legacy projection; current model unavailable" in over.replace("<br>", " ")
+        assert "future at Home" not in text and "outside at Home" not in text and "manual at Home" not in text
+        assert "legacy projection; current model unavailable" in over
         exported = json.loads((tmp_path / "daily_slate.json").read_text())
         assert len(exported) == len(rows)
         early = next(item for item in exported if item["game_id"] == "early")
@@ -149,13 +256,12 @@ def test_report_omits_started_and_completed_but_preserves_exports(tmp_path):
         text = model.REPORT.read_text()
         for name in ("Past", "At kickoff", "Final", "Completed", "Locked"):
             assert f"{name} at Home" not in text
-        assert "Today at Home" in text.split("## Upcoming")[0]
-        assert "Future at Home" in text.split("## Upcoming")[1]
+        assert "Today at Home" in text
+        assert "Future at Home" not in text
         assert "ESPN injuries unavailable" not in text
         row = next(line for line in text.splitlines() if "Today at Home" in line)
-        assert len(row.split("|")) == 13
-        reason = row.split("|")[-2]
-        assert reason.count("<br>") <= 1 and len(reason.replace("<br>", "")) <= 100
+        assert len(row.split("|")) == 14
+        assert "<br>" not in row
         assert len(json.loads((tmp_path / "daily_slate.json").read_text())) == len(rows)
         with (tmp_path / "history_log.csv").open() as file:
             assert len(list(csv.DictReader(file))) == len(rows)
@@ -176,7 +282,7 @@ def test_qb_absence_adjusts_projection_without_disqualifying_play():
     assert abs(out["home_projection"] - healthy["home_projection"] + 5) < .02
     assert abs(out["away_projection"] - healthy["away_projection"] - 1.2) < .02
     assert out["decision"] == "PLAY"
-    assert out["tier"] == continuous.tier(out["win_pct"], out["edge"])
+    assert out["tier"] == continuous.tier(out["composite_score"])
 
 
 def test_low_projection_is_only_evaluated_as_over_and_passes_without_over_price():
@@ -200,7 +306,7 @@ def test_postponement_cancels_existing_play_without_new_market():
             "home_team": "A", "away_team": "B", "status": "postponed"}
     row = {"kickoff": game["start_date"], "flags": "", "tier": "TOP PRIORITY", "decision": "PLAY"}
     result = model.update_game(game, row, None, {}, [], now)
-    assert (result["tier"], result["decision"]) == ("PASS", "PASS")
+    assert (result["tier"], result["decision"]) == ("TOP PRIORITY", "PASS")
     assert "CANCELLED_OR_POSTPONED" in result["flags"]
 
 
@@ -218,12 +324,12 @@ def test_baseline_blends_team_market_points_before_symmetric_adjustments():
     modest_market = model.calibrated_scores(
         {"home_team": "Texas", "away_team": "B"}, (14, 24), 50, 4,
         {"home": 0, "away": 0}, 0, {"home": (set(), 0), "away": (set(), 0)})
-    assert modest_market[0] >= 22
+    assert modest_market[0] == pytest.approx(.65 * 14 + .35 * 23)
 
 
 @pytest.mark.parametrize("team", ["SMU", "Texas", "USC", "Miami", "Utah", "Georgia"])
 @pytest.mark.parametrize("side", ["home", "away"])
-def test_power_offenses_do_not_collapse_without_multiple_confirmed_key_outs(team, side):
+def test_offense_adjustments_do_not_depend_on_team_name_or_binary_out_combinations(team, side):
     game = {"home_team": "Opponent", "away_team": "Opponent", "seasonType": "postseason"}
     game[f"{side}_team"] = team
     index = 0 if side == "home" else 1
@@ -234,11 +340,11 @@ def test_power_offenses_do_not_collapse_without_multiple_confirmed_key_outs(team
             game, (14, 14), 60, spread, adjustment, 0, model.key_outs(game, entries))[index]
     qb = {"team": team, "position": "QB", "status": "OUT"}
     wr = {"team": team, "position": "WR", "status": "QUESTIONABLE", "target_share": .3}
-    assert projection([]) >= 38 - 7.5
-    assert projection([qb]) >= 38 - 7.5
-    assert projection([qb, wr]) >= 38 - 7.5
-    assert projection([qb, dict(wr, status="OUT")]) < 22
-    assert projection([dict(qb, starting_qb="no"), dict(wr, status="OUT")]) >= 38 - 7.5
+    baseline = projection([])
+    assert projection([qb]) == pytest.approx(baseline - 3.5)
+    assert projection([qb, wr]) == pytest.approx(baseline - 3.5)
+    assert projection([qb, dict(wr, status="OUT")]) < projection([qb])
+    assert projection([dict(qb, starting_qb="no"), dict(wr, status="OUT")]) > projection([qb])
 
 
 def test_closest_real_alternate_and_compact_confirmed_out_reason():
@@ -260,7 +366,7 @@ def test_closest_real_alternate_and_compact_confirmed_out_reason():
     assert (row["buydown_total"], row["odds"], row["alternate_available"]) == (46.5, -110, "yes")
     assert row["reason"] == "48F, 6 mph | OUT: A QB1, RB1"
     healthy = model.update_game(dict(game, roof_type="INDOOR"), None, event, build_models(), [], now)
-    assert healthy["reason"] == "Indoor | No official report"
+    assert healthy["reason"] == "Indoor | No official report | Alternate price unverified"
     assert (healthy["buydown_total"], healthy["odds"], healthy["edge"],
             healthy["alternate_available"], healthy["decision"]) == (47, "", "", "unknown", "PASS")
 
@@ -299,9 +405,9 @@ def test_steam_steps_up_to_live_offer_and_keeps_original_entry(tmp_path):
             assert exported["original_entry"]["line"] == 47
             assert exported["buy_down_line"] == 50.5
             text = model.REPORT.read_text()
-            assert "OVER 50.5 / -165<br>Entry 47 / -110" in text
-            reason = next(line for line in text.splitlines() if "B at A" in line).split("|")[-2]
-            assert reason.count("<br>") <= 1
+            assert "OVER 50.5 / -165; Entry 47 / -110" in text
+            reason = next(line for line in text.splitlines() if "B at A" in line).split("|")[-3]
+            assert "<br>" not in reason
             assert all(value not in reason for value in ("50.5", "-165", "47", "-110"))
         unavailable = model.update_game(game, afternoon, event, build_models(), [], now, None)
         assert unavailable["decision"] == "PASS"
@@ -314,9 +420,9 @@ def test_every_offer_gets_multifactor_evaluation_and_positive_edge_can_play():
     game, event, alternate = live_fixture(50, ((47, -165), (46.5, -160)))
     with patch.object(continuous, "project", return_value=(25.75, 25.75)):
         row = model.update_game(game, None, event, build_models(), [], now, alternate)
-    assert row["buydown_total"] == 46.5
-    assert row["decision"] == "PLAY" and row["tier"] == "LEAN"
-    assert 0 < row["edge"] < .035 and row["win_pct"] >= .55
+    assert row["buydown_total"] == 47
+    assert row["decision"] == "PLAY"
+    assert row["tier"] == continuous.tier(row["composite_score"])
 
 
 @pytest.mark.parametrize("offers", [
@@ -340,8 +446,8 @@ def test_new_qb_out_and_severe_weather_refresh_projection_not_old_decision():
                                         temperature=40, precipitation_probability=90),
                                   healthy, event, build_models(), [], now, alternate)
     assert healthy["decision"] == "PLAY"
-    assert qb_out["projection"] < healthy["projection"] and qb_out["decision"] == "PASS"
-    assert storm["projection"] < healthy["projection"] and storm["decision"] == "PASS"
+    assert qb_out["projection"] < healthy["projection"] and qb_out["composite_score"] < healthy["composite_score"]
+    assert storm["projection"] < healthy["projection"] and storm["composite_score"] < healthy["composite_score"]
 
 
 @pytest.mark.parametrize("text,status", [
