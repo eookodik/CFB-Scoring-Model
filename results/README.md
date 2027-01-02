@@ -1,8 +1,8 @@
 # College football totals
 
-Updated: 2027-01-01 04:42 PM EST
+Updated: 2027-01-01 08:59 PM EST
 
-Data notices: 12 (see collection log).
+Data notices: 14 (see collection log).
 
 ## TOP PRIORITY
 
@@ -26,5 +26,5 @@ Data notices: 12 (see collection log).
 
 | Decision | W-L-P | Win % |
 |---|---:|---:|
-| PLAY | 10-6-0 | 62.5% |
+| PLAY | 10-7-0 | 58.8% |
 | PASS | 10-8-0 | 55.6% |
